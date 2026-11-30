@@ -108,8 +108,10 @@
         }
     }
 
-    private IReadOnlyDictionary<string, object>? InputAttributes =>
-        Multiple ? new Dictionary<string, object> { ["multiple"] = true } : null;
+    private static readonly IReadOnlyDictionary<string, object> MultipleAttributes =
+        new Dictionary<string, object> { ["multiple"] = true };
+
+    private IReadOnlyDictionary<string, object>? InputAttributes => Multiple ? MultipleAttributes : null;
 
     private async Task OnChangeAsync(InputFileChangeEventArgs args)
     {

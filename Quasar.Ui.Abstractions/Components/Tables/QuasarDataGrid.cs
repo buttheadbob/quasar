@@ -441,6 +441,16 @@ public class QuasarDataGrid<T> : QuasarTable<T>
 
     internal bool CanCopy => CopyRows && LoadData is null && Items is not null;
 
+    // What the last copy did, drawn next to the Copy button until the next copy so a sighted user sees it too. The screen
+    // reader hears the same words through the table's status region.
+    internal string? CopyStatus { get; private set; }
+
+    private void SayCopy(string? format, string fallback, params string?[] values)
+    {
+        CopyStatus = QuasarText.Fill(format, fallback, values);
+        Announce(format, fallback, values);
+    }
+
     internal async Task CopyAsync()
     {
         // An earlier handler id can arrive after the page turned copying off.
@@ -461,9 +471,16 @@ public class QuasarDataGrid<T> : QuasarTable<T>
         try
         {
             if (await Js.InvokeAsync<bool>("quasarUi.copyText", CancellationToken.None, text.ToString()))
-                Announce(CopiedAnnouncement, "Rows copied: {0}", rows.Count.ToString(System.Globalization.CultureInfo.CurrentCulture));
+                SayCopy(CopiedAnnouncement, "Rows copied: {0}", rows.Count.ToString(System.Globalization.CultureInfo.CurrentCulture));
+            else
+                SayCopy(null, "The rows could not be copied");
         }
-        catch (Exception ex) when (ex is JSException or InvalidOperationException or JSDisconnectedException or OperationCanceledException)
+        catch (JSException)
+        {
+            // The browser refused the copy: the user is told, as when it answers false.
+            SayCopy(null, "The rows could not be copied");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or JSDisconnectedException or OperationCanceledException)
         {
             // Without a browser there is no clipboard to copy to.
         }
@@ -532,6 +549,10 @@ public class QuasarDataGrid<T> : QuasarTable<T>
     private bool _windowAttached;
     private bool _windowAttachStarted;
 
+    // Set when the window dropped its sizes (a new estimate, or a list that shrank), so the next measure reports every
+    // drawn item again instead of only the sizes that changed.
+    private bool _windowSizesDropped;
+
     private string WindowAxis => Sideways ? "x" : "y";
 
     // How many items the window covers: all the rows of the list, or the number the server reported.
@@ -545,15 +566,25 @@ public class QuasarDataGrid<T> : QuasarTable<T>
 
         var estimate = Math.Clamp(Sideways ? ColumnWidth : RowHeight, 16, 4000);
         if (Math.Abs(Window.Estimate - estimate) > 0.5)
+        {
             Window.Reset(WindowCount, estimate);
+            _windowSizesDropped = true;
+        }
         else if (Window.Count != WindowCount)
+        {
+            // A shrink forgets the sizes of the items that left, so a later growth measures them again.
+            if (WindowCount < Window.Count)
+                _windowSizesDropped = true;
             Window.Resize(WindowCount);
+        }
         else if (Window.Last < Window.First && Window.Count > 0)
+        {
             Window.Update(Window.ScrollOffset, Window.Viewport, WindowOverscan);
+        }
     }
 
     // The item for a place in the window. Server rows that have not arrived yet have none, and are drawn as placeholders.
-    internal bool TryWindowItem(int index, out T item)
+    internal bool TryWindowItem(int index, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out T item)
     {
         if (LoadData is null)
         {
@@ -569,7 +600,7 @@ public class QuasarDataGrid<T> : QuasarTable<T>
             return true;
         }
 
-        item = default!;
+        item = default;
         return false;
     }
 
@@ -623,7 +654,7 @@ public class QuasarDataGrid<T> : QuasarTable<T>
                 if (generation != _generation)
                     return;
 
-                _blocks[block] = data.Items;
+                _blocks[block] = RowsOf(data);
                 _fresh.Add(block);
                 _totalItems = Math.Max(0, data.TotalItems);
                 OnDataApplied();
@@ -751,7 +782,8 @@ public class QuasarDataGrid<T> : QuasarTable<T>
                 _windowAttached = true;
             }
 
-            var flat = await Js.InvokeAsync<double[]>("quasarUi.windows.measure", CancellationToken.None, WindowId, WindowAxis);
+            var flat = await Js.InvokeAsync<double[]>("quasarUi.windows.measure", CancellationToken.None, WindowId, WindowAxis, !_windowSizesDropped);
+            _windowSizesDropped = false;
             if (flat is null || flat.Length < 2)
                 return;
 
@@ -813,6 +845,12 @@ public class QuasarDataGrid<T> : QuasarTable<T>
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         await base.OnAfterRenderAsync(firstRender);
+
+        // The grid can be removed while the base call waits for the browser: after that nothing it starts can be used or
+        // released any more.
+        if (IsDisposed)
+            return;
+
         if (HighlightChanges || _flash.Count > 0)
             ScheduleFlashEnd();
 
@@ -935,7 +973,16 @@ public class QuasarDataGrid<T> : QuasarTable<T>
         if (direction is not null)
             _focusRowButton = (to, direction);
 
-        await OnRowReorder.InvokeAsync(new QuasarReorderEventArgs(from, to));
+        try
+        {
+            await OnRowReorder.InvokeAsync(new QuasarReorderEventArgs(from, to));
+        }
+        catch
+        {
+            // A handler that threw moved nothing, so the next render must not send focus to a row button.
+            _focusRowButton = null;
+            throw;
+        }
 
         // A move button that takes the row past the edge of the page follows the row to the page it is on now, so focus
         // stays on the row's button instead of falling to the page body.
@@ -946,6 +993,15 @@ public class QuasarDataGrid<T> : QuasarTable<T>
 
         // The page has changed its list by now; show the new order.
         ApplyLocal();
+
+        // Focus follows the row only when the page applied the move: the row is now where it was sent.
+        if (_focusRowButton is not null)
+        {
+            var arrived = to - ((_page - 1) * EffectivePageSize);
+            if (arrived < 0 || arrived >= _items.Count || !EqualityComparer<T>.Default.Equals(_items[arrived], item))
+                _focusRowButton = null;
+        }
+
         StateHasChanged();
         if (pageChanged)
         {

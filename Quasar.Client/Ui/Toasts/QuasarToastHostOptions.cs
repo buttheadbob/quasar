@@ -17,8 +17,9 @@ public sealed class QuasarToastHostOptions
 
     /// <summary>
     /// Maximum number of toasts kept at once. Defaults to five. Adding another
-    /// toast removes the oldest tracked toast. The smallest allowed value is 1:
-    /// <c>AddQuasarUi</c> throws <see cref="InvalidOperationException"/> for a lower one.
+    /// toast removes the oldest toast that does not require interaction; when every
+    /// toast requires interaction, it removes the oldest one. The smallest allowed
+    /// value is 1: <c>AddQuasarUi</c> throws <see cref="InvalidOperationException"/> for a lower one.
     /// </summary>
     public int MaxVisibleToasts { get; set; } = 5;
 
@@ -30,7 +31,7 @@ public sealed class QuasarToastHostOptions
 
     /// <summary>
     /// Shows a toast that repeats one already on screen (same text, same severity, no action
-    /// button) only once, and restarts the time the first one stays. Defaults to <c>false</c>. Turn it
+    /// button, same require-interaction setting) only once, and restarts the time the first one stays. Defaults to <c>false</c>. Turn it
     /// on when a background loop could raise the same message over and over.
     /// </summary>
     public bool PreventDuplicates { get; set; }

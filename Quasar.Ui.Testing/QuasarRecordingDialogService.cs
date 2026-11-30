@@ -26,8 +26,26 @@ public sealed class QuasarRecordingDialogService : IQuasarDialogService
     // QuasarUiTestContext passes its services' clock, read when a dialog is recorded.
     internal QuasarRecordingDialogService(Func<TimeProvider> clock) => _clock = clock;
 
+    private bool? _messageBoxAnswer = true;
+
     /// <summary>What a message box answers with: true for Yes, false for No, null for Cancel. Defaults to true.</summary>
-    public bool? MessageBoxAnswer { get; set; } = true;
+    /// <remarks>
+    /// The answer is given whatever buttons the box was asked for, so a No answer is possible even when no No text was
+    /// passed. It is read and written under the same lock as the recordings, so a test may set it from another thread.
+    /// </remarks>
+    public bool? MessageBoxAnswer
+    {
+        get
+        {
+            lock (_sync)
+                return _messageBoxAnswer;
+        }
+        set
+        {
+            lock (_sync)
+                _messageBoxAnswer = value;
+        }
+    }
 
     /// <summary>The dialogs asked for so far, in order.</summary>
     public IReadOnlyList<QuasarRecordedDialog> Shown

@@ -22,7 +22,7 @@
                class="quasar-colorpick-input"
                value="@CurrentValue.ToHex()"
                disabled="@(Disabled || ReadOnly)"
-               aria-label="@PickerLabel"
+               aria-label="@Named(PickerLabel)"
                @onchange="OnPickedAsync" />
         <input @key="_textKey"
                @attributes="AdditionalAttributes"
@@ -49,24 +49,24 @@
                    max="255"
                    value="@CurrentValue.A.ToString(CultureInfo.InvariantCulture)"
                    disabled="@(Disabled || ReadOnly)"
-                   aria-label="@AlphaLabel"
+                   aria-label="@Named(AlphaLabel)"
                    @onchange="OnAlphaAsync" />
         }
     </div>
 
     @if (_swatches.Count > 0)
     {
-        <div class="quasar-colorpick-swatches" role="group" aria-label="@SwatchesLabel">
-            @foreach (var swatch in _swatches)
+        <div class="quasar-colorpick-swatches" role="group" aria-label="@Named(SwatchesLabel)">
+            @for (var index = 0; index < _swatches.Count; index++)
             {
-                var color = swatch;
+                var color = _swatches[index];
                 <button type="button"
                         class="quasar-colorpick-swatch @(color == CurrentValue ? "is-current" : null)"
                         style="background:@color.ToCss()"
                         aria-label="@color.ToHex()"
                         aria-pressed="@(color == CurrentValue ? "true" : "false")"
                         disabled="@(Disabled || ReadOnly)"
-                        @onclick="() => PickAsync(color)"></button>
+                        @onclick="SwatchClick(index)"></button>
             }
         </div>
     }
@@ -139,10 +139,22 @@
                 .Select(color => color!.Value)
                 .Take(48)
                 .ToList();
+
+            // One handler for each swatch, made with the list and not on every render.
+            _swatchClicks = new EventCallback<MouseEventArgs>[_swatches.Count];
+            for (var index = 0; index < _swatches.Count; index++)
+            {
+                var swatch = _swatches[index];
+                _swatchClicks[index] = EventCallback.Factory.Create<MouseEventArgs>(this, () => PickAsync(swatch));
+            }
         }
     }
 
     private IEnumerable<string>? _swatchesSource;
+
+    private EventCallback<MouseEventArgs>[] _swatchClicks = [];
+
+    private EventCallback<MouseEventArgs> SwatchClick(int index) => _swatchClicks[index];
 
     /// <inheritdoc />
     /// <remarks>Text typed into the box and not taken, and the message about it, go when the field locks: the box is drawn
@@ -185,6 +197,11 @@
     {
         if (QuasarColor.TryParse(args.Value?.ToString(), out var typed))
         {
+            // Typed text that is not shown again as typed (alpha digits dropped without alpha, for example) redraws the box
+            // even when the normalised colour is the value it already holds: the browser keeps what was typed otherwise.
+            if (Normalise(typed) != typed)
+                _textKey++;
+
             await PickAsync(typed, resetText: false);
             return;
         }

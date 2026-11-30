@@ -209,6 +209,8 @@ public sealed class QuasarMenuCancelAndSizeTests
     }
 
     [Fact]
+    // A removal guard for the menu cap: the script and stylesheet run only in a browser, and no harness check measures the
+    // cap, so this only proves the rule is still in the files.
     public async Task TheStylesheetAndScriptTextPinTheMenuCapAndTheFitTheScriptMeasures()
     {
         var css = await QuasarSourceText.ReadCodeAsync("Quasar", "wwwroot", "quasar-ui.css");
@@ -266,8 +268,9 @@ public sealed class QuasarMenuCancelAndSizeTests
     }
 
     [Fact]
-    // The script itself runs only in a browser (the harness checks the behaviour); this pins the contract it must keep:
-    // only a control that can really take focus takes the tab stop, and the wrapper becomes the button again otherwise.
+    // A removal guard for the script's contract: the script runs only in a browser, and no harness check covers this
+    // hand-over, so this only proves the contract is still in the file. Only a control that can really take focus takes the
+    // tab stop, and the wrapper becomes the button again otherwise.
     public async Task TheScriptTextPinsTheTabStopHandedOnlyToAChildThatCanTakeFocus()
     {
         var script = await QuasarSourceText.ReadCodeAsync("Quasar", "wwwroot", "quasar-ui.js");

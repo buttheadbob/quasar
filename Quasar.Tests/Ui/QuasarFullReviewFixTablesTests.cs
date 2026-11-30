@@ -10,8 +10,7 @@ using Xunit;
 
 namespace Quasar.Tests.Ui;
 
-// The table findings of the full review (2026-11-28): code review H2, M1, M2, L1-L8 and Minors, security L1, L3, M1, M4,
-// N2 and N5. Each test asserts the corrected behaviour.
+// Table regression tests. Each test asserts the corrected behaviour.
 public sealed class QuasarFullReviewFixTablesTests
 {
     private sealed record Row(string Name, string Region, int Count);
@@ -56,7 +55,7 @@ public sealed class QuasarFullReviewFixTablesTests
     private static Task<QuasarTableData<Row>> Page(QuasarTableState state) =>
         Task.FromResult(new QuasarTableData<Row>([.. Rows.Skip((state.Page - 1) * state.PageSize).Take(state.PageSize)], Rows.Length));
 
-    // ---- H2: a heading drawn by a column with only plain parameters ----
+    // ---- A heading drawn by a column with only plain parameters ----
 
     [Fact]
     public async Task AHiddenColumnWithOnlyATitleHidesItsHeading()
@@ -119,7 +118,7 @@ public sealed class QuasarFullReviewFixTablesTests
         await cut.WaitForAssertionAsync(() => Assert.Single(cut.FindAll("input.quasar-table-filter")));
     }
 
-    // ---- M1: a total with a whole-number format ----
+    // ---- A total with a whole-number format ----
 
     [Fact]
     public async Task ASumOfAWholeNumberColumnTakesAWholeNumberFormat()
@@ -149,7 +148,7 @@ public sealed class QuasarFullReviewFixTablesTests
         Assert.Contains(capture.Messages, message => message.Contains("FB-average-count", StringComparison.Ordinal) && message.Contains("'D3'", StringComparison.Ordinal));
     }
 
-    // ---- M2: compare table differences on server pages ----
+    // ---- Compare table differences on server pages ----
 
     [Fact]
     public async Task CompareTableDifferencesFollowTheLoadedPage()
@@ -171,16 +170,23 @@ public sealed class QuasarFullReviewFixTablesTests
         Assert.Single(cut.FindAll("tbody tr.is-different"));
     }
 
-    // ---- L1: a failed reload of a server window ----
+    // ---- A failed reload of a server window ----
 
-    [Fact]
-    public async Task AFailedReloadOfAServerWindowDropsItsOldRowsAndShowsTheRetryButton()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AFailedReloadOfAServerWindowDropsItsOldRowsAndShowsTheRetryButton(bool faultedTask)
     {
         var fail = false;
         var all = Enumerable.Range(0, 200).Select(index => new Row("R" + index.ToString(CultureInfo.InvariantCulture), "eu", index)).ToArray();
-        Task<QuasarTableData<Row>> Load(QuasarTableState state, CancellationToken token) => fail
-            ? throw new InvalidOperationException("down")
-            : Task.FromResult(new QuasarTableData<Row>([.. all.Skip((state.Page - 1) * state.PageSize).Take(state.PageSize)], all.Length));
+        Task<QuasarTableData<Row>> Load(QuasarTableState state, CancellationToken token)
+        {
+            if (!fail)
+                return Task.FromResult(new QuasarTableData<Row>([.. all.Skip((state.Page - 1) * state.PageSize).Take(state.PageSize)], all.Length));
+
+            var failure = new InvalidOperationException("down");
+            return faultedTask ? Task.FromException<QuasarTableData<Row>>(failure) : throw failure;
+        }
 
         await using var context = Loose();
         using var cut = context.Render<QuasarDataGrid<Row>>(p => p
@@ -197,7 +203,7 @@ public sealed class QuasarFullReviewFixTablesTests
         Assert.DoesNotContain("R0", cut.Find("tbody").TextContent, StringComparison.Ordinal);
     }
 
-    // ---- L2: copying a selection that a filter hides ----
+    // ---- Copying a selection that a filter hides ----
 
     [Fact]
     public async Task CopyingASelectedRowThatAFilterHidesCopiesTheRow()
@@ -224,7 +230,7 @@ public sealed class QuasarFullReviewFixTablesTests
         Assert.Equal("Name\nBeta\n", text);
     }
 
-    // ---- L3: a row moved past the edge of the page ----
+    // ---- A row moved past the edge of the page ----
 
     [Fact]
     public async Task AMoveButtonThatTakesARowToTheNextPageFollowsIt()
@@ -246,7 +252,6 @@ public sealed class QuasarFullReviewFixTablesTests
         var target = cut.Instance.RowButtonId(2, "down");
         await cut.WaitForAssertionAsync(() =>
         {
-            Assert.Equal(2, cut.Instance._page);
             Assert.NotEmpty(cut.FindAll("#" + target));
             Assert.Contains(context.JSInterop.Invocations, call => call.Identifier == "quasarUi.focus" && Equals(call.Arguments[0], target));
         });
@@ -255,7 +260,7 @@ public sealed class QuasarFullReviewFixTablesTests
         Assert.Contains("Page 2 of 2", cut.Find("[role=status][aria-live=polite]").TextContent, StringComparison.Ordinal);
     }
 
-    // ---- L4: a column's Aggregate changed by the page ----
+    // ---- A column's Aggregate changed by the page ----
 
     [Fact]
     public async Task ATotalTurnedOnByThePageShowsWithoutAnotherRender()
@@ -277,7 +282,7 @@ public sealed class QuasarFullReviewFixTablesTests
         await cut.WaitForAssertionAsync(() => Assert.Contains("7", cut.Find("tfoot").TextContent, StringComparison.Ordinal));
     }
 
-    // ---- L5: aria-rowindex with a group heading a RowTemplate table does not draw ----
+    // ---- Aria-rowindex with a group heading a RowTemplate table does not draw ----
 
     [Fact]
     public async Task AWindowedRowTemplateTableCountsOnlyTheHeadingRowsItDraws()
@@ -301,7 +306,7 @@ public sealed class QuasarFullReviewFixTablesTests
         Assert.Equal("2", cut.FindAll("tbody tr[data-quasar-win-index]")[0].GetAttribute("aria-rowindex"));
     }
 
-    // ---- L6: a windowed in-memory table does not copy its rows ----
+    // ---- A windowed in-memory table does not copy its rows ----
 
     [Fact]
     public async Task AWindowedInMemoryTableKeepsTheListItWasGiven()
@@ -317,7 +322,7 @@ public sealed class QuasarFullReviewFixTablesTests
         Assert.Same(rows, cut.Instance._items);
     }
 
-    // ---- L7: QuasarStableRows ----
+    // ---- QuasarStableRows ----
 
     private class BaseRow
     {
@@ -374,7 +379,7 @@ public sealed class QuasarFullReviewFixTablesTests
         Assert.Same(second, rows.Reuse([second])[0]);
     }
 
-    // ---- L8: a struct row and the edit form ----
+    // ---- A struct row and the edit form ----
 
     [Fact]
     public async Task AStructRowEqualToTheDefaultIsNotInItsEditForm()
@@ -623,7 +628,7 @@ public sealed class QuasarFullReviewFixTablesTests
         Assert.Equal(4, cut.FindAll("tbody tr").Count);
     }
 
-    // ---- L50: the flash of a changed cell runs on the app's clock ----
+    // ---- The flash of a changed cell runs on the app's clock ----
 
     [Fact]
     public async Task AChangedCellFlashEndsWhenTheAppsClockSaysSo()

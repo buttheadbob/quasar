@@ -15,7 +15,7 @@ using Xunit;
 namespace Quasar.Tests.Ui;
 
 /// <summary>
-/// The form findings of the full review (agent FA): nested forms, a cleared date and Enter, a caller's style on a field with
+/// Form tests: nested forms, a cleared date and Enter, a caller's style on a field with
 /// an anchor, an Immediate number field that reports "", the colour picker's typing mistake, model messages of disabled
 /// fields, form redraws, the form scope, and the field timers on a fake clock.
 /// </summary>
@@ -48,7 +48,7 @@ public sealed class QuasarFullReviewFixFormsTests
         builder.CloseComponent();
     };
 
-    // M3: a Required field inside an inner handler-less form is validated by the outer form's submit.
+    // A Required field inside an inner handler-less form is validated by the outer form's submit.
     [Fact]
     public async Task OuterSubmitValidatesFieldsOfANestedContainerForm()
     {
@@ -68,7 +68,7 @@ public sealed class QuasarFullReviewFixFormsTests
         Assert.Contains("This field is required.", cut.Markup, StringComparison.Ordinal);
     }
 
-    // M3: the outer form's summary lists the inner form's fields, and the outer form is valid once they are.
+    // The outer form's summary lists the inner form's fields, and the outer form is valid once they are.
     [Fact]
     public async Task OuterSummaryListsTheFieldsOfANestedFormAndItsValidityFollowsThem()
     {
@@ -88,7 +88,7 @@ public sealed class QuasarFullReviewFixFormsTests
         Assert.Empty(cut.FindAll(".quasar-form-summary"));
     }
 
-    // M3: a nested form that shows its own summary is not listed twice.
+    // A nested form that shows its own summary is not listed twice.
     [Fact]
     public async Task ANestedFormWithItsOwnSummaryIsNotListedAgainByTheOuterSummary()
     {
@@ -104,7 +104,7 @@ public sealed class QuasarFullReviewFixFormsTests
         Assert.False(cut.Instance.IsValid);
     }
 
-    // M4: a date field cleared with change("") and then submitted gives null to OnSubmit, not the old date.
+    // A date field cleared with change("") and then submitted gives null to OnSubmit, not the old date.
     [Fact]
     public async Task ClearedDateThenSubmitDoesNotSubmitTheOldDate()
     {
@@ -130,7 +130,7 @@ public sealed class QuasarFullReviewFixFormsTests
         Assert.Null(atSubmit);
     }
 
-    // M4: an emptied date is held, not committed by a pause, and the input keeps its drawn text (writing "" would wipe the
+    // An emptied date is held, not committed by a pause, and the input keeps its drawn text (writing "" would wipe the
     // parts of the date the user is retyping); leaving the field commits the clear.
     [Fact]
     public async Task AClearedDateWaitsForTheEndOfTheEditAndKeepsItsDrawnText()
@@ -153,7 +153,7 @@ public sealed class QuasarFullReviewFixFormsTests
         Assert.Equal(new DateOnly?[] { null }, changes.Snapshot());
     }
 
-    // M4: a complete date typed after the clear replaces it and is committed at once.
+    // A complete date typed after the clear replaces it and is committed at once.
     [Fact]
     public async Task ADateTypedAfterAClearIsCommitted()
     {
@@ -169,7 +169,7 @@ public sealed class QuasarFullReviewFixFormsTests
         Assert.Equal(new DateOnly?[] { new DateOnly(2026, 2, 3) }, changes.Snapshot());
     }
 
-    // M4: a date range commits a date the user emptied when the form validates it (its dates do not report to the form).
+    // A date range commits a date the user emptied when the form validates it (its dates do not report to the form).
     [Fact]
     public async Task ADateRangeCommitsAnEmptiedDateBeforeTheFormChecksIt()
     {
@@ -194,7 +194,7 @@ public sealed class QuasarFullReviewFixFormsTests
         Assert.Equal(new DateOnly(2026, 3, 11), atSubmit.Value.End);
     }
 
-    // M5: a caller's style on the autocomplete joins the anchor its list is placed by instead of replacing it.
+    // A caller's style on the autocomplete joins the anchor its list is placed by instead of replacing it.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -212,7 +212,7 @@ public sealed class QuasarFullReviewFixFormsTests
         Assert.EndsWith(";width:20rem", style, StringComparison.Ordinal);
     }
 
-    // M5: the same for the text field's grow limit and the code field's length.
+    // The same for the text field's grow limit and the code field's length.
     [Fact]
     public void CallerStyleJoinsTheTextAreaAndCodeFieldStyles()
     {
@@ -231,7 +231,7 @@ public sealed class QuasarFullReviewFixFormsTests
         Assert.Equal("--quasar-otp-length:4;color:red", code.Find("input").GetAttribute("style"));
     }
 
-    // M6: an Immediate int field that reports "" (a number input holding "-") keeps its drawn value.
+    // An Immediate int field that reports "" (a number input holding "-") keeps its drawn value.
     [Fact]
     public async Task ImmediateIntFieldKeepsItsValueAttributeWhenTheInputReportsEmpty()
     {
@@ -257,7 +257,7 @@ public sealed class QuasarFullReviewFixFormsTests
         Assert.Equal([3], changes.Snapshot());
     }
 
-    // M6: a nullable Immediate field does not commit null for a reported "" (a half-typed "-"), and an edit typed before it
+    // A nullable Immediate field does not commit null for a reported "" (a half-typed "-"), and an edit typed before it
     // is not committed under the empty box either.
     [Fact]
     public async Task ImmediateNullableFieldDoesNotCommitNullForAReportedEmptyText()
@@ -281,7 +281,7 @@ public sealed class QuasarFullReviewFixFormsTests
         Assert.Equal(new int?[] { null }, changes.Snapshot());
     }
 
-    // L17: Enter with a committed text different from the typed one puts the drawn text into the same input through the
+    // Enter with a committed text different from the typed one puts the drawn text into the same input through the
     // script instead of recreating it (which took focus away).
     [Theory]
     [InlineData("150", "100")]
@@ -304,7 +304,7 @@ public sealed class QuasarFullReviewFixFormsTests
         Assert.Equal(shown, cut.Find("input").GetAttribute("value"));
     }
 
-    // L23: in Culture mode a whole-number field is not marked for the script that blocks '.' and ',', so the grouping
+    // In Culture mode a whole-number field is not marked for the script that blocks '.' and ',', so the grouping
     // separator it shows can be typed; without a culture the native number input is still marked.
     [Fact]
     public void AWholeNumberFieldWithACultureIsNotMarkedForTheKeyBlocker()
@@ -323,7 +323,7 @@ public sealed class QuasarFullReviewFixFormsTests
         Assert.True(native.Find("input").HasAttribute("data-quasar-unsigned"));
     }
 
-    // L23: the grouped text is read back in the culture.
+    // The grouped text is read back in the culture.
     [Fact]
     public async Task AGroupedWholeNumberIsReadInItsCulture()
     {
@@ -340,7 +340,7 @@ public sealed class QuasarFullReviewFixFormsTests
         Assert.Equal(12345, value);
     }
 
-    // L15: text that is not a colour is an error of the field: the form does not submit the previous colour while it shows.
+    // Text that is not a colour is an error of the field: the form does not submit the previous colour while it shows.
     [Fact]
     public async Task AColourTypingMistakeStopsTheSubmit()
     {
@@ -379,7 +379,7 @@ public sealed class QuasarFullReviewFixFormsTests
         Assert.Equal(1, submitted);
     }
 
-    // L16: a pick with the native colour input is taken and the text box shows it. (That the native input is no longer
+    // A pick with the native colour input is taken and the text box shows it. (That the native input is no longer
     // recreated, which kept focus, is not visible in bUnit's markup: its @key was removed, checked by reading the component.)
     [Fact]
     public async Task PickingWithTheNativeInputTakesTheColourAndShowsItInTheTextBox()
@@ -398,7 +398,7 @@ public sealed class QuasarFullReviewFixFormsTests
         Assert.Equal("#aabbcc", cut.Find("input.quasar-colorpick-text").GetAttribute("value"));
     }
 
-    // L21: a model message about a property whose only field is disabled does not stop the submit; the field and the form
+    // A model message about a property whose only field is disabled does not stop the submit; the field and the form
     // count it as valid, so a refused submit would have no field to point at.
     [Theory]
     [InlineData(true, 1, 0)]
@@ -431,7 +431,7 @@ public sealed class QuasarFullReviewFixFormsTests
         Assert.Equal(expectedRejects, rejected);
     }
 
-    // L22: an edit in a field does not draw the whole form again unless the form shows its summary.
+    // An edit in a field does not draw the whole form again unless the form shows its summary.
     [Fact]
     public async Task AnEditDoesNotDrawTheWholeFormWithoutASummary()
     {
@@ -472,7 +472,7 @@ public sealed class QuasarFullReviewFixFormsTests
         protected override void OnParametersSet() => Seen?.Invoke();
     }
 
-    // L22: with the summary on (after the first validation), a change that affects it still draws the form.
+    // With the summary on (after the first validation), a change that affects it still draws the form.
     [Fact]
     public async Task TheSummaryStillFollowsTheFields()
     {
@@ -490,7 +490,7 @@ public sealed class QuasarFullReviewFixFormsTests
         await cut.WaitForAssertionAsync(() => Assert.Empty(cut.FindAll(".quasar-form-summary")));
     }
 
-    // L14: the scope validates every form, so the second invalid form shows its errors after the same press.
+    // The scope validates every form, so the second invalid form shows its errors after the same press.
     [Fact]
     public async Task TheScopeValidatesEveryFormAndReturnsTheFirstInvalidOne()
     {
@@ -517,7 +517,7 @@ public sealed class QuasarFullReviewFixFormsTests
         Assert.All(fields, field => Assert.Equal(["This field is required."], field.Instance.Errors));
     }
 
-    // L18: the multiline autocomplete names its active suggestion, so arrow movement is heard.
+    // The multiline autocomplete names its active suggestion, so arrow movement is heard.
     [Fact]
     public async Task TheMultilineAutocompleteNamesItsActiveSuggestion()
     {
@@ -534,7 +534,7 @@ public sealed class QuasarFullReviewFixFormsTests
         Assert.Equal(first.Id, cut.Find("textarea").GetAttribute("aria-activedescendant"));
     }
 
-    // L25: an open list closes, and a running search is ended, when the field locks.
+    // An open list closes, and a running search is ended, when the field locks.
     [Fact]
     public async Task TheAutocompleteListClosesWhenTheFieldLocks()
     {
@@ -563,7 +563,7 @@ public sealed class QuasarFullReviewFixFormsTests
         Assert.True(Equals(context.JSInterop.Invocations.Last(call => call.Identifier == "quasarUi.syncListbox").Arguments[1], false));
     }
 
-    // L19: the line a field keeps for its messages is a polite live region, so a message that appears there is announced.
+    // The line a field keeps for its messages is a polite live region, so a message that appears there is announced.
     [Fact]
     public void TheReservedMessageLineIsAPoliteLiveRegion()
     {
@@ -573,7 +573,7 @@ public sealed class QuasarFullReviewFixFormsTests
         Assert.Equal("polite", cut.Find(".quasar-input-reserve").GetAttribute("aria-live"));
     }
 
-    // L24: an arrow key moves focus at once, before an asynchronous rule on the new value finishes.
+    // An arrow key moves focus at once, before an asynchronous rule on the new value finishes.
     [Fact]
     public async Task AToggleGroupMovesFocusBeforeItsRuleFinishes()
     {
@@ -622,7 +622,7 @@ public sealed class QuasarFullReviewFixFormsTests
     }
 
     private static int FocusCalls(BunitContext context) =>
-        context.JSInterop.Invocations.Count(call => call.Identifier.EndsWith("focus", StringComparison.OrdinalIgnoreCase));
+        context.JSInterop.Invocations.Count(call => call.Identifier == "Blazor._internal.domWrapper.focus");
 
     // Minor: a null NoMatchMessage still makes unmatched text an error, with the default text.
     [Fact]

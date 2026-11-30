@@ -7,7 +7,7 @@ using Xunit;
 namespace Quasar.Tests.Ui;
 
 /// <summary>
-/// Deep review stage 2, part A2 (kit controls, feedback, icons, styles). The stylesheet and the page script are pinned by their
+/// Tests for the kit controls, feedback, icons and styles. The stylesheet and the page script are pinned by their
 /// text (no browser runs here); the markup is pinned by rendering.
 /// </summary>
 public sealed class QuasarDRFixA2Tests
@@ -21,7 +21,7 @@ public sealed class QuasarDRFixA2Tests
         public override string ToString() => text;
     }
 
-    // A2-F1, P17C-2, F4: the controls that took no extra attribute now draw them, and keep their own.
+    // The controls that took no extra attribute now draw them, and keep their own.
     [Fact]
     public void ASpinnerDrawsExtraAttributesAndKeepsItsOwnRoleAndName()
     {
@@ -86,7 +86,7 @@ public sealed class QuasarDRFixA2Tests
         Assert.Equal(title.Id, loader.GetAttribute("aria-labelledby"));
     }
 
-    // A2-F4, A2-F18: no busy flag that is never cleared, one name for the group, no region landmark, the message is drawn.
+    // No busy flag that is never cleared, one name for the group, no region landmark, the message is drawn.
     [Fact]
     public void AnOperationLoaderHasNoStickyBusyFlagNoLandmarkAndNamesItselfOnce()
     {
@@ -102,7 +102,7 @@ public sealed class QuasarDRFixA2Tests
         Assert.Equal("Downloading", cut.Find("[role=status]").TextContent);
     }
 
-    // A2-F3: a band replaced inside the same list is noticed.
+    // A band replaced inside the same list is noticed.
     [Fact]
     public void ABandReplacedInTheSameListChangesTheTone()
     {
@@ -120,12 +120,12 @@ public sealed class QuasarDRFixA2Tests
         Assert.Contains("quasar-progress-tone-error", cut.Find("progress").ClassName, StringComparison.Ordinal);
     }
 
-    // A2-F5: a busy button keeps the focus (it is not disabled), and still does nothing.
+    // A busy button keeps the focus (it is not disabled), and still does nothing.
     [Fact]
     public async Task ABusyButtonIsAriaDisabledNotDisabledAndRaisesNothing()
     {
         var clicks = 0;
-        using var context = new BunitContext();
+        await using var context = new BunitContext();
         using var cut = context.Render<QuasarButton>(p => p
             .Add(x => x.Loading, true)
             .Add(x => x.Type, QuasarButtonType.Submit)
@@ -137,7 +137,7 @@ public sealed class QuasarDRFixA2Tests
         Assert.Equal("true", button.GetAttribute("aria-disabled"));
         Assert.Equal("true", button.GetAttribute("aria-busy"));
 
-        await cut.InvokeAsync(() => ((QuasarButton)cut.Instance).ClickWhenAllowedAsync());
+        await cut.InvokeAsync(() => cut.Instance.ClickWhenAllowedAsync());
         Assert.Equal(0, clicks);
     }
 
@@ -154,7 +154,7 @@ public sealed class QuasarDRFixA2Tests
         Assert.False(idle.Find("button").HasAttribute("aria-busy"));
     }
 
-    // A2-F6, P17C-7: the visible words are the name.
+    // The visible words are the name.
     [Fact]
     public void AnIconButtonWithDifferentVisibleTextIsNamedByIt()
     {
@@ -196,7 +196,7 @@ public sealed class QuasarDRFixA2Tests
         Assert.Equal("Restart", cut.Find("button").GetAttribute("aria-label"));
     }
 
-    // A2-F2, A2-F8: the selected chip keeps its text readable on a filled chip and is not told by colour alone.
+    // The selected chip keeps its text readable on a filled chip and is not told by colour alone.
     [Fact]
     public async Task ASelectedFilledChipDoesNotDrawPrimaryTextOnItsPrimaryFill()
     {
@@ -215,7 +215,7 @@ public sealed class QuasarDRFixA2Tests
         Assert.Contains(".quasar-chip-action[aria-pressed=\"true\"]::before { content: \"\\2713\"; content: \"\\2713\" / \"\"; }", css, StringComparison.Ordinal);
     }
 
-    // A2-F9: the text of a click tooltip is the wrapper's description, not part of its name.
+    // The text of a click tooltip is the wrapper's description, not part of its name.
     [Fact]
     public void AClickTooltipHidesItsTextFromTheWrappersNameAndKeepsItAsTheDescription()
     {
@@ -239,7 +239,7 @@ public sealed class QuasarDRFixA2Tests
         Assert.False(cut.Find(".quasar-tip-text").HasAttribute("aria-hidden"));
     }
 
-    // A2-F10, A2-F11, decision "kit-owned attributes win on every control": an extra with the name of one the control draws does
+    // Kit-owned attributes win on every control: an extra with the name of one the control draws does
     // not replace it.
     [Fact]
     public void KitOwnedAttributesWinOnEveryControl()
@@ -315,7 +315,7 @@ public sealed class QuasarDRFixA2Tests
         Assert.Equal("true", a.GetAttribute("aria-disabled"));
     }
 
-    // A2-F11: a name the control owns is the control's even when it leaves it out; the doc says so.
+    // A name the control owns is the control's even when it leaves it out; the doc says so.
     [Fact]
     public void ATooltipsOwnNamesWinEvenWhenTheTooltipLeavesThemOut()
     {
@@ -335,7 +335,7 @@ public sealed class QuasarDRFixA2Tests
         Assert.Equal("yes", tip.GetAttribute("data-kept"));
     }
 
-    // A2-F12: a style that is not text is drawn as its text.
+    // A style that is not text is drawn as its text.
     [Fact]
     public void AStyleThatIsNotTextIsNotDropped()
     {
@@ -348,7 +348,7 @@ public sealed class QuasarDRFixA2Tests
         Assert.Contains("margin:0", cut.Find(".quasar-tip").GetAttribute("style"), StringComparison.Ordinal);
     }
 
-    // A2-F13, P17C-6: a badge count is never negative or "0+", and a visible badge without a label is reported.
+    // A badge count is never negative or "0+", and a visible badge without a label is reported.
     [Fact]
     public void ABadgeClampsANegativeCountAndAMaxUnderOne()
     {
@@ -376,7 +376,7 @@ public sealed class QuasarDRFixA2Tests
         Assert.Single(capture.Messages, line => line.Contains("QuasarBadge", StringComparison.Ordinal) && line.Contains("without a Label", StringComparison.Ordinal));
     }
 
-    // A2-F14: initials skip punctuation, and a picture has initials to fall back on.
+    // Initials skip punctuation, and a picture has initials to fall back on.
     [Theory]
     [InlineData("(Admin) Ann", "AA")]
     [InlineData("@bob", "B")]
@@ -394,7 +394,7 @@ public sealed class QuasarDRFixA2Tests
     [Fact]
     public async Task AnAvatarWithAPictureDrawsItsInitialsToo_AndThePageScriptShowsThemWhenThePictureFails()
     {
-        using var context = new BunitContext();
+        await using var context = new BunitContext();
         using var cut = context.Render<QuasarAvatar>(p => p.Add(x => x.Name, "Ann Lee").Add(x => x.ImageUrl, "/img/ann.png"));
 
         Assert.Equal("AL", cut.Find(".quasar-avatar.has-image > .quasar-avatar-initials").TextContent);
@@ -407,7 +407,7 @@ public sealed class QuasarDRFixA2Tests
         Assert.Contains(".quasar-avatar[data-quasar-image-failed] > img { display: none; }", css, StringComparison.Ordinal);
     }
 
-    // A2-F15, P17-10: an empty name is reported once and no empty aria-label is drawn.
+    // An empty name is reported once and no empty aria-label is drawn.
     [Fact]
     public void AnEmptyNameIsReportedOnceAndNoEmptyAriaLabelIsDrawn()
     {
@@ -431,7 +431,7 @@ public sealed class QuasarDRFixA2Tests
             Assert.Single(capture.Messages, line => line.Contains(control + ": ", StringComparison.Ordinal));
     }
 
-    // A2-F16, P17-06: a chip group does not draw aria-invalid on its group.
+    // A chip group does not draw aria-invalid on its group.
     [Fact]
     public void AChipGroupWithAnErrorDoesNotDrawAriaInvalidOnItsGroup()
     {
@@ -445,7 +445,7 @@ public sealed class QuasarDRFixA2Tests
         Assert.False(cut.Find(".quasar-chip-group-items").HasAttribute("aria-invalid"));
     }
 
-    // A2-F17: the fallback placement follows the reading direction.
+    // The fallback placement follows the reading direction.
     [Fact]
     public async Task TheTooltipFallbackPlacementIsLogical()
     {
@@ -455,7 +455,7 @@ public sealed class QuasarDRFixA2Tests
         Assert.Contains(".quasar-tip-end > .quasar-tip-text { top: 50%; bottom: auto; inset-inline-start: calc(100% + 6px); inset-inline-end: auto;", css, StringComparison.Ordinal);
     }
 
-    // A2-F19, P17-05, P17C-5: the close button's name is the close label followed by the chip's text.
+    // The close button's name is the close label followed by the chip's text.
     [Fact]
     public void AChipsCloseButtonIsNamedByItsLabelAndTheChipsText()
     {
@@ -484,7 +484,7 @@ public sealed class QuasarDRFixA2Tests
         Assert.EndsWith(cut.Find(".quasar-chip-action").Id, close.GetAttribute("aria-labelledby"), StringComparison.Ordinal);
     }
 
-    // A2-F21: only status and alert are roles of a notice.
+    // Only status and alert are roles of a notice.
     [Theory]
     [InlineData("status", "status")]
     [InlineData("ALERT", "alert")]
@@ -500,11 +500,11 @@ public sealed class QuasarDRFixA2Tests
             .AddChildContent("Hello"));
 
         Assert.Equal(expected, cut.Find(".quasar-notice").GetAttribute("role"));
-        if (expected != role.ToLowerInvariant())
+        if (!string.Equals(expected, role, StringComparison.OrdinalIgnoreCase))
             Assert.Contains(capture.Messages, line => line.Contains("is not status or alert", StringComparison.Ordinal));
     }
 
-    // A2-F20: the notice keeps one extras dictionary while the attributes do not change.
+    // The notice keeps one extras dictionary while the attributes do not change.
     [Fact]
     public void ANoticeDrawsTheSameExtrasAcrossRendersAndLeavesOutTheOnesItOwns()
     {
@@ -523,7 +523,7 @@ public sealed class QuasarDRFixA2Tests
         Assert.Equal("true", notice.GetAttribute("aria-atomic"));
     }
 
-    // P17-01, P17B-1, B3-F8: the text variant keeps the severity accent.
+    // The text variant keeps the severity accent.
     [Fact]
     public async Task TheTextVariantOfANoticeKeepsItsSeverityAccent()
     {
@@ -532,7 +532,7 @@ public sealed class QuasarDRFixA2Tests
         Assert.Contains(".quasar-notice-text { padding: 0 0 0 10px; margin-bottom: 8px; border: 0; border-left: 3px solid var(--quasar-notice-accent, var(--quasar-notice-severity));", css, StringComparison.Ordinal);
     }
 
-    // P17C-8: the skeleton table's status text is drawn after the live region is.
+    // The skeleton table's status text is drawn after the live region is.
     [Fact]
     public void ASkeletonTablesStatusTextIsDrawn()
     {

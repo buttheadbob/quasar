@@ -10,7 +10,7 @@ using Xunit;
 
 namespace Quasar.Tests.Ui;
 
-/// <summary>Regression tests for the fourth review round: error grouping and limits, per-control warning budgets, the grid's
+/// <summary>Regression tests for error grouping and limits, per-control warning budgets, the grid's
 /// mode switch and the lazy menu's observe failure.</summary>
 public sealed class QuasarRoundFourLoggingTests
 {

@@ -3,7 +3,7 @@ using Xunit;
 namespace Quasar.Tests.Ui;
 
 /// <summary>
-/// Tests of the shared readers the text-pin tests use after the deep review: a pin that sits only in a comment must not count,
+/// Tests of the shared readers the text-pin tests use a pin that sits only in a comment must not count,
 /// and a reformat must not break one.
 /// </summary>
 public sealed class QuasarDRFixETests
@@ -11,7 +11,7 @@ public sealed class QuasarDRFixETests
     [Fact]
     public void ACodeReadDropsBlockAndWholeLineCommentsAndCollapsesWhiteSpace()
     {
-        var text = "/* fitGroupedTable(table); */\n// fitGroupedTable(table);\nconst a =\n    1;   // kept: not a whole-line comment\n";
+        const string text = "/* fitGroupedTable(table); */\n// fitGroupedTable(table);\nconst a =\n    1;   // kept: not a whole-line comment\n";
 
         var code = QuasarSourceText.Code(text);
 
@@ -22,7 +22,7 @@ public sealed class QuasarDRFixETests
     [Fact]
     public void AStrippedReadKeepsItsLinesButDropsBlockAndXmlComments()
     {
-        var text = "a {\r\n  color: red;\r\n}\r\n/* b { color: blue; } */\r\n<!-- <IsPackable>true</IsPackable> -->\r\n<IsPackable>false</IsPackable>";
+        const string text = "a {\r\n  color: red;\r\n}\r\n/* b { color: blue; } */\r\n<!-- <IsPackable>true</IsPackable> -->\r\n<IsPackable>false</IsPackable>";
 
         var stripped = QuasarSourceText.Stripped(text);
 

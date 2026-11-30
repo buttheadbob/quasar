@@ -4,7 +4,7 @@ using Xunit;
 
 namespace Quasar.Tests;
 
-// SE1-0195: definition files are watched at their own depth only, and a lost event batch
+// Definition files are watched at their own depth only, and a lost event batch
 // still reloads.
 public sealed class DefinitionFileWatcherTests : IDisposable
 {

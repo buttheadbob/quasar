@@ -19,12 +19,14 @@ public partial class QuasarCompareTable<T>
     {
         // A wrong parameter is the page author's mistake: it is reported in the log once, never thrown while drawing,
         // because a throw here would end a Blazor Server user's connection.
-        var misused = RowClass is not null || RowAttributes is not null || OnRowClick.HasDelegate || PageSizeOptions is not null || RowsPerPageChanged.HasDelegate;
+        var misused = RowClass is not null || RowAttributes is not null || OnRowClick.HasDelegate || PageSizeOptions is not null
+            || RowsPerPageChanged.HasDelegate || DetailTemplate is not null || EditTemplate is not null || FooterContent is not null
+            || Resizable;
         if (misused)
         {
             Warnings.Once("misuse",
-                "QuasarCompareTable does not use RowClass, RowAttributes, OnRowClick, PageSizeOptions or RowsPerPageChanged: its records are "
-                + "columns, not rows. Set them on a QuasarTable or QuasarDataGrid. They are ignored.");
+                "QuasarCompareTable does not use RowClass, RowAttributes, OnRowClick, PageSizeOptions, RowsPerPageChanged, DetailTemplate, "
+                + "EditTemplate, FooterContent or Resizable: its records are columns, not rows. Set them on a QuasarTable or QuasarDataGrid. They are ignored.");
         }
 
         return base.OnParametersSetAsync();

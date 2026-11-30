@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Quasar.Tests.Ui;
 
-/// <summary>Regression tests for the problems the deep review found in the table family and the popups.</summary>
+/// <summary>Regression tests for the table family and the popups.</summary>
 public sealed class QuasarTableReviewFixTests
 {
     private sealed record Row(string Name, int Port);
@@ -119,10 +119,10 @@ public sealed class QuasarTableReviewFixTests
         [.. element.Attributes.Select(attribute => attribute.Name).Order(StringComparer.Ordinal)];
 
     [Fact]
-    public void AGridWithASavedViewAsksTheServerOnceAtStartUp()
+    public async Task AGridWithASavedViewAsksTheServerOnceAtStartUp()
     {
         var requests = new QuasarSyncList<QuasarTableState>();
-        using var context = new BunitContext();
+        await using var context = new BunitContext();
         context.JSInterop.Mode = JSRuntimeMode.Loose;
 
         // The saved view sorts by the server's "name" key, descending. Without the deferred first load the grid asks once
@@ -145,12 +145,14 @@ public sealed class QuasarTableReviewFixTests
                 return Task.FromResult(new QuasarTableData<Row>(Make(3), 3));
             }));
 
-        cut.WaitForAssertion(() =>
+        await cut.WaitForAssertionAsync(() =>
         {
             Assert.Equal(3, cut.FindAll("tbody tr").Count);
             Assert.Contains(requests.Snapshot(), request => request.SortKey == "name");
         });
 
+        // A second request would follow the first through a few continuations; the drain lets it arrive before the count is read.
+        await QuasarFieldClock.DrainAsync(cut);
         var only = Assert.Single(requests.Snapshot());
         Assert.Equal("name", only.SortKey);
         Assert.True(only.Descending);
@@ -171,9 +173,9 @@ public sealed class QuasarTableReviewFixTests
     }
 
     [Fact]
-    public void ASavedPageSizeIsDroppedWhenThePageNowAsksForAnotherRowsPerPage()
+    public async Task ASavedPageSizeIsDroppedWhenThePageNowAsksForAnotherRowsPerPage()
     {
-        using var context = new BunitContext();
+        await using var context = new BunitContext();
         context.JSInterop.Mode = JSRuntimeMode.Loose;
         using var readCall = context.JSInterop.Setup<string?>("quasarUi.readLocal", _ => true).SetResult("{\"size\":25,\"rows\":10}");
         using var cut = Render<QuasarDataGrid<Row>>(context, Make(40), p => p
@@ -181,7 +183,12 @@ public sealed class QuasarTableReviewFixTests
             .Add(x => x.RowsPerPage, 20)
             .Add(x => x.PageSizeOptions, [10, 20, 25, 50]));
 
-        cut.WaitForAssertion(() => Assert.Equal(20, cut.FindAll("tbody tr").Count));
+        // 20 rows are drawn before the saved view is read, so waiting for the read and draining the turns it takes to apply
+        // is what makes the 20 below a statement about the dropped stored size.
+        await cut.WaitForAssertionAsync(() => Assert.Contains(context.JSInterop.Invocations, call => call.Identifier == "quasarUi.readLocal"));
+        await QuasarFieldClock.DrainAsync(cut);
+
+        Assert.Equal(20, cut.FindAll("tbody tr").Count);
     }
 
     [Fact]

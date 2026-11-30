@@ -23,8 +23,9 @@
                   disabled="@Disabled"
                   readonly="@ReadOnly"
                   maxlength="@MaxLength"
+                  autocomplete="@Autocomplete"
                   class="@(AutoGrow ? "quasar-input-autogrow" : null)"
-                  style="@JoinStyle(AutoGrow && MaxLines > 0 ? "--quasar-input-max-lines:" + MaxLines.ToString(System.Globalization.CultureInfo.InvariantCulture) : null)"
+                  style="@JoinStyle(MaxLinesStyle)"
                   aria-invalid="@(Errors.Count > 0 ? "true" : null)"
                   aria-required="@AriaRequired"
                   aria-describedby="@DescribedBy"
@@ -64,7 +65,9 @@
 
     /// <summary>
     /// Shows the number of characters typed, as "12 / 50" when <see cref="MaxLength"/> is set. The
-    /// count is not announced on every key press; the native limit stops typing at the maximum.
+    /// count is not announced on every key press; the native limit stops typing at the maximum. The count follows each key
+    /// press, so under Blazor Server every key press is one round trip to the server and one render, even without
+    /// <see cref="Immediate"/>: a field that does not need the count should leave it off.
     /// </summary>
     [Parameter] public bool ShowCounter { get; set; }
 
@@ -78,9 +81,51 @@
     /// <summary>The tallest an auto-growing field gets, in lines. 0 means no limit.</summary>
     [Parameter] public int MaxLines { get; set; }
 
-    private string CounterText => MaxLength is { } max
-        ? $"{Length.ToString(System.Globalization.CultureInfo.CurrentCulture)} / {max.ToString(System.Globalization.CultureInfo.CurrentCulture)}"
-        : Length.ToString(System.Globalization.CultureInfo.CurrentCulture);
+    private string CounterText
+    {
+        get
+        {
+            var length = Length;
+            var max = MaxLength;
+            if (_counterBuilt && length == _counterLength && max == _counterMax)
+                return _counterText!;
+
+            _counterBuilt = true;
+            _counterLength = length;
+            _counterMax = max;
+            return _counterText = max is { } limit
+                ? string.Create(System.Globalization.CultureInfo.CurrentCulture, $"{length} / {limit}")
+                : length.ToString(System.Globalization.CultureInfo.CurrentCulture);
+        }
+    }
+
+    private string? _counterText;
+    private int _counterLength;
+    private int? _counterMax;
+    private bool _counterBuilt;
+
+    // The tallest-lines style is built when the flag or the number changes, not on every render.
+    private string? MaxLinesStyle
+    {
+        get
+        {
+            var max = MaxLines;
+            if (_maxLinesBuilt && max == _maxLinesFor && AutoGrow == _maxLinesGrow)
+                return _maxLinesStyle;
+
+            _maxLinesBuilt = true;
+            _maxLinesFor = max;
+            _maxLinesGrow = AutoGrow;
+            return _maxLinesStyle = AutoGrow && max > 0
+                ? "--quasar-input-max-lines:" + max.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                : null;
+        }
+    }
+
+    private string? _maxLinesStyle;
+    private int _maxLinesFor;
+    private bool _maxLinesGrow;
+    private bool _maxLinesBuilt;
 
     private int Length => _typedLength ?? CurrentValue?.Length ?? 0;
 
@@ -124,9 +169,22 @@
 
     // An empty callback registers no event, so a field that is not Immediate sends
     // nothing to the server while the user types.
-    private EventCallback<ChangeEventArgs> InputHandler => Immediate || ShowCounter
-        ? EventCallback.Factory.Create<ChangeEventArgs>(this, OnInputAsync)
-        : default;
+    // The callback is made once and kept, so an Immediate field allocates none on each render.
+    private EventCallback<ChangeEventArgs> _inputHandler;
+
+    private EventCallback<ChangeEventArgs> InputHandler
+    {
+        get
+        {
+            if (!(Immediate || ShowCounter))
+                return default;
+
+            if (!_inputHandler.HasDelegate)
+                _inputHandler = EventCallback.Factory.Create<ChangeEventArgs>(this, OnInputAsync);
+
+            return _inputHandler;
+        }
+    }
 
     // The length of what is typed so far, which the counter shows before the text is committed.
     private int? _typedLength;

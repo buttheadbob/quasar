@@ -121,7 +121,7 @@ public sealed class ClusterSetupTests
             Assert.False(spec.RootElement.TryGetProperty("sharedStorageRoot", out _));
             Assert.Equal(("Demo", "", ""), (spec.RootElement.GetProperty("worldName").GetString(),
                 spec.RootElement.GetProperty("messageOfTheDay").GetString(), spec.RootElement.GetProperty("messageOfTheDayUrl").GetString()));
-            // SE-755: the players' world name and the profile's MOTD; worldId stays the cluster id.
+            // The players' world name and the profile's MOTD; worldId stays the cluster id.
             var profile = new QuasarConfigProfile();
             profile.RootSettings.MessageOfTheDay = "Welcome";
             profile.RootSettings.MessageOfTheDayUrl = "https://example.invalid/motd";

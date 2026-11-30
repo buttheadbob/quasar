@@ -50,7 +50,7 @@ public sealed class ClusterChatRelayTests
         Assert.Contains("unavailable", result.Message);
     }
 
-    // SE-2030: the client shows a Private message only when it targets the player's identity, so an untargeted
+    // The client shows a Private message only when it targets the player's identity, so an untargeted
     // whisper on a cluster was dropped on the client although every node reported it delivered.
     [Theory]
     [InlineData(ServerCommandType.SendWhisper, ChatChannel.Private, 42L, null)]

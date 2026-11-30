@@ -193,7 +193,7 @@ public sealed class ClusterDependencyTests
         cluster.Preparation = active with { Hosts = [.. active.Hosts] };
         cluster.PreparedForSelectedRelease = false;
         Assert.Same(cluster.Preparation, service.BasePreparation(cluster, progress));
-        // SE-822: a dependency selection cleared the prepared deployment, and the staged change stays the base.
+        // A dependency selection cleared the prepared deployment, and the staged change stays the base.
         cluster.Preparation = stale;
         cluster.PreparedDeployment = null;
         cluster.StagedRevision = ClusterDependencyService.DeploymentRevision(stale);
@@ -211,7 +211,7 @@ public sealed class ClusterDependencyTests
 
     private const string ProfilePatch = "<MyObjectBuilder_Checkpoint><SessionName>Old</SessionName><Settings><MaxPlayers>7</MaxPlayers></Settings><Mods /></MyObjectBuilder_Checkpoint>";
 
-    // SE-799: a rename reaches the world's SessionName without a profile staging, and nothing else in the patch changes.
+    // A rename reaches the world's SessionName without a profile staging, and nothing else in the patch changes.
     [Fact]
     public void RenamingSetsTheSessionNameInTheProfilePatchOnly()
     {
@@ -235,7 +235,7 @@ public sealed class ClusterDependencyTests
         Assert.False(unpatched.ContainsKey("profileSettingsXml"));
     }
 
-    // SE-799: a package selection or a failed staging falls back to the active preparation, and the rename stays.
+    // A package selection or a failed staging falls back to the active preparation, and the rename stays.
     [Fact]
     public void StagedNamesApplyToWhicheverPreparationIsTheBase()
     {
@@ -344,12 +344,12 @@ public sealed class ClusterDependencyTests
             var result = await preparation.StageNamesAsync("demo", null, " Octahedron ", "test", default);
             Assert.Equal(ClusterOperationState.Succeeded, result.State);
             using var spec = JsonDocument.Parse(catalog.GetCluster("demo")!.Preparation!.SpecificationJson);
-            // SE-755: only the names change; a blank server name stays as it was.
+            // Only the names change; a blank server name stays as it was.
             Assert.Equal("Octahedron", spec.RootElement.GetProperty("worldName").GetString());
             Assert.False(spec.RootElement.TryGetProperty("serverName", out _));
             Assert.Equal("demo", spec.RootElement.GetProperty("clusterId").GetString());
             Assert.Equal("192.168.1.80:27116", spec.RootElement.GetProperty("directListen").GetString());
-            // SE-799: the names stay staged, and a later rename keeps the other name.
+            // The names stay staged, and a later rename keeps the other name.
             Assert.Equal(new(null, "Octahedron"), catalog.GetCluster("demo")!.StagedNames);
             await preparation.StageNamesAsync("demo", "Server", null, "test", default);
             Assert.Equal(new("Server", "Octahedron"), catalog.GetCluster("demo")!.StagedNames);
@@ -357,7 +357,7 @@ public sealed class ClusterDependencyTests
         finally { Environment.SetEnvironmentVariable(credential, null); }
     }
 
-    // SE-845: a package selection discards a staged profile, so the next preparation builds on the active profile.
+    // A package selection discards a staged profile, so the next preparation builds on the active profile.
     [LinuxFact]
     public async Task PreparingAfterAPackageSelectionDropsTheStagedProfile()
     {
@@ -602,7 +602,7 @@ public sealed class ClusterDependencyTests
         await Assert.ThrowsAsync<InvalidDataException>(() => fixture.Service.ReadActivePluginPinsAsync(fixture.Cluster, default));
     }
 
-    // QSR-27: cluster 0.3.20 was built for 1.211.017, the frozen server was 1.210.014, and every node failed on its patches.
+    // Cluster 0.3.20 was built for 1.211.017, the frozen server was 1.210.014, and every node failed on its patches.
     [Fact]
     public void ClusterReleaseForAnotherGameVersionIsRefused()
     {
@@ -686,7 +686,7 @@ public sealed class ClusterDependencyTests
         await Assert.ThrowsAsync<InvalidDataException>(() => fixture.Service.StageAsync(fixture.Cluster, request, default));
     }
 
-    // SE-820: a DS running from the installed folder rewrites its JIT profile at exit, mid-freeze on a shared install.
+    // A DS running from the installed folder rewrites its JIT profile at exit, mid-freeze on a shared install.
     [LinuxFact]
     public async Task WhatARunningServerWritesIsNotFrozenAndAnOldSnapshotPinningItStillVerifies()
     {

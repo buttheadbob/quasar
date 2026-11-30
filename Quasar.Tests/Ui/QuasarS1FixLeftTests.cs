@@ -9,8 +9,8 @@ using Xunit;
 
 namespace Quasar.Tests.Ui;
 
-// Leftovers after the stage 1 review of round dr3 (fix agent S1-L).
-public sealed class QuasarS1FixLeftTests
+// Further regression tests for the kit.
+public sealed partial class QuasarS1FixLeftTests
 {
     private sealed class Row
     {
@@ -19,10 +19,12 @@ public sealed class QuasarS1FixLeftTests
         public string Name { get; set; } = string.Empty;
     }
 
-    // ---- the reorder drag handler acts only on a drag that starts in a grip ----
+    // ---- the reorder script finds the dragged item only from a grip ----
 
+    // A script pin: it proves the grip check is written, not that a drag in a browser uses it. The browser harness moves rows
+    // with their buttons; dragging by the grip is not exercised there.
     [Fact]
-    public async Task TheReorderDragStartActsOnlyWhenTheDragStartsInAGrip()
+    public async Task TheReorderScriptPinsTheGripCheckBeforeItLooksForTheItem()
     {
         var script = await QuasarSourceText.ReadCodeAsync("Quasar", "wwwroot", "quasar-ui.js");
 
@@ -32,11 +34,22 @@ public sealed class QuasarS1FixLeftTests
 
     // ---- every browser call of the kit's controls carries a cancellation token ----
 
+    // A call on the JavaScript runtime (a member named js or jsruntime, in any case), whatever its first argument is (a
+    // literal or a name), with a generic result that may itself be generic: the cancellation token must be the next
+    // argument, and a call with no further argument has none.
+    internal static Regex UncancelledBrowserCall => UncancelledBrowserCallPattern;
+
+    [GeneratedRegex(
+        @"\b_?(?:js|jsruntime)\.Invoke(?:Void)?Async(?:<(?:[^<>]|<(?:[^<>]|<[^<>]*>)*>)*>)?\(\s*(?:""[^""]*""|[A-Za-z_][\w.]*)\s*(?:\)|,(?>\s*)(?!CancellationToken))",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        matchTimeoutMilliseconds: 10000)]
+    private static partial Regex UncancelledBrowserCallPattern { get; }
+
     [Fact]
     public void EveryBrowserCallInTheKitCarriesACancellationToken()
     {
         var root = QuasarSourceText.RepositoryPath("Quasar.Ui.Abstractions");
-        var call = new Regex(@"\.Invoke(Void)?Async(<[^>]*>)?\(\s*""quasarUi[^""]*"",(?>\s*)(?!CancellationToken)", RegexOptions.None, TimeSpan.FromSeconds(10));
+        var call = UncancelledBrowserCall;
         var separator = Path.DirectorySeparatorChar;
         var missing = new List<string>();
         foreach (var file in Directory.EnumerateFiles(root, "*.*", SearchOption.AllDirectories)
@@ -49,6 +62,42 @@ public sealed class QuasarS1FixLeftTests
         }
 
         Assert.Empty(missing);
+    }
+
+    // The scan above finds the runtime by the member's name, so a member under another name would be a blind spot. This
+    // test fails when such a member appears, instead of the scan silently skipping its calls.
+    [GeneratedRegex(
+        @"\bIJSRuntime\s+(?<name>[A-Za-z_][\w]*)",
+        RegexOptions.CultureInvariant,
+        matchTimeoutMilliseconds: 10000)]
+    private static partial Regex JavaScriptRuntimeMember { get; }
+
+    [Fact]
+    public void EveryJavaScriptRuntimeMemberIsNamedSoTheCancellationScanSeesIt()
+    {
+        var member = JavaScriptRuntimeMember;
+        var root = QuasarSourceText.RepositoryPath("Quasar.Ui.Abstractions");
+        var separator = Path.DirectorySeparatorChar;
+        var wronglyNamed = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(root, "*.*", SearchOption.AllDirectories)
+            .Where(path => (path.EndsWith(".razor", StringComparison.Ordinal) || path.EndsWith(".cs", StringComparison.Ordinal))
+                && !path.Contains(separator + "obj" + separator, StringComparison.Ordinal)
+                && !path.Contains(separator + "bin" + separator, StringComparison.Ordinal)))
+        {
+            foreach (Match match in member.Matches(File.ReadAllText(file)))
+            {
+                var name = match.Groups["name"].Value;
+                if (!string.Equals(name, "js", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(name, "jsruntime", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(name, "_js", StringComparison.OrdinalIgnoreCase))
+                    wronglyNamed.Add(Path.GetRelativePath(root, file) + ": " + name);
+            }
+        }
+
+        // The sample shows the search finds a member, so an empty list means every member is named well rather than that
+        // nothing was read.
+        Assert.Equal("runtime", member.Match("private readonly IJSRuntime runtime;").Groups["name"].Value);
+        Assert.Empty(wronglyNamed);
     }
 
     // ---- the dialog service has no entry without a mounted host ----
@@ -67,7 +116,7 @@ public sealed class QuasarS1FixLeftTests
         Assert.True(entry.CloseRequested);
         service.FinishClose(entry.Id);
 
-        Assert.True((await reference.Result.WaitAsync(QuasarUiTestDefaults.WaitTimeout)).Canceled);
+        Assert.True((await reference.Result.WaitAsync(QuasarUiTestDefaults.WaitTimeout, TimeProvider.System, CancellationToken.None)).Canceled);
         Assert.Empty(service.Entries);
     }
 
@@ -84,7 +133,7 @@ public sealed class QuasarS1FixLeftTests
         await source.CancelAsync();
         service.FinishClose(entry.Id);
 
-        var result = await reference.Result.WaitAsync(QuasarUiTestDefaults.WaitTimeout);
+        var result = await reference.Result.WaitAsync(QuasarUiTestDefaults.WaitTimeout, TimeProvider.System, CancellationToken.None);
         Assert.False(result.Canceled);
     }
 
@@ -97,7 +146,7 @@ public sealed class QuasarS1FixLeftTests
 
         service.HostUnmounted();
 
-        Assert.True((await reference.Result.WaitAsync(QuasarUiTestDefaults.WaitTimeout)).Canceled);
+        Assert.True((await reference.Result.WaitAsync(QuasarUiTestDefaults.WaitTimeout, TimeProvider.System, CancellationToken.None)).Canceled);
         Assert.Empty(service.Entries);
     }
 
@@ -121,7 +170,7 @@ public sealed class QuasarS1FixLeftTests
         var (context, log) = Logged();
         using var _ = context;
 
-        var cut = context.Render<QuasarButton>(p => p.Add(x => x.Href, "javascript:alert(secret-1)"));
+        using var cut = context.Render<QuasarButton>(p => p.Add(x => x.Href, "javascript:alert(secret-1)"));
         cut.Render(p => p.Add(x => x.Disabled, true));
 
         Assert.Equal(1, RefusalLines(log));
@@ -135,11 +184,11 @@ public sealed class QuasarS1FixLeftTests
         var (context, log) = Logged();
         using var _ = context;
 
-        context.Render<QuasarButton>(p => p.Add(x => x.Href, "/servers"));
-        context.Render<QuasarIconButton>(p => p.Add(x => x.Href, "https://example.org").Add(x => x.Label, "Go").Add(x => x.Icon, QuasarIcons.Close));
-        context.Render<QuasarListItem>(p => p.Add(x => x.Href, "mailto:a@b.c"));
-        context.Render<QuasarBreadcrumbs>(p => p.Add(x => x.Trail, new[] { new QuasarBreadcrumbItem("A", "/a"), new QuasarBreadcrumbItem("B") }));
-        context.Render<QuasarAvatar>(p => p.Add(x => x.Name, "Ann").Add(x => x.ImageUrl, "/a.png"));
+        using var button = context.Render<QuasarButton>(p => p.Add(x => x.Href, "/servers"));
+        using var iconButton = context.Render<QuasarIconButton>(p => p.Add(x => x.Href, "https://example.org").Add(x => x.Label, "Go").Add(x => x.Icon, QuasarIcons.Close));
+        using var listItem = context.Render<QuasarListItem>(p => p.Add(x => x.Href, "mailto:a@b.c"));
+        using var breadcrumbs = context.Render<QuasarBreadcrumbs>(p => p.Add(x => x.Trail, new[] { new QuasarBreadcrumbItem("A", "/a"), new QuasarBreadcrumbItem("B") }));
+        using var avatar = context.Render<QuasarAvatar>(p => p.Add(x => x.Name, "Ann").Add(x => x.ImageUrl, "/a.png"));
 
         Assert.Equal(0, log.Entries.Count(line => line.Level == LogLevel.Warning));
     }
@@ -150,13 +199,13 @@ public sealed class QuasarS1FixLeftTests
         var (context, log) = Logged();
         using var _ = context;
 
-        var first = context.Render<QuasarButton>(p => p.Add(x => x.Href, "javascript:one"));
-        context.Render<QuasarButton>(p => p.Add(x => x.Href, "javascript:one"));
+        using var first = context.Render<QuasarButton>(p => p.Add(x => x.Href, "javascript:one"));
+        using var second = context.Render<QuasarButton>(p => p.Add(x => x.Href, "javascript:one"));
         first.Render(p => p.Add(x => x.Href, "javascript:one").Add(x => x.Disabled, true));
-        context.Render<QuasarListItem>(p => p.Add(x => x.Href, "javascript:one"));
-        context.Render<QuasarListItem>(p => p.Add(x => x.Href, "javascript:one"));
-        context.Render<QuasarAvatar>(p => p.Add(x => x.Name, "Ann").Add(x => x.ImageUrl, "javascript:one"));
-        context.Render<QuasarAvatar>(p => p.Add(x => x.Name, "Bob").Add(x => x.ImageUrl, "javascript:one"));
+        using var firstItem = context.Render<QuasarListItem>(p => p.Add(x => x.Href, "javascript:one"));
+        using var secondItem = context.Render<QuasarListItem>(p => p.Add(x => x.Href, "javascript:one"));
+        using var firstAvatar = context.Render<QuasarAvatar>(p => p.Add(x => x.Name, "Ann").Add(x => x.ImageUrl, "javascript:one"));
+        using var secondAvatar = context.Render<QuasarAvatar>(p => p.Add(x => x.Name, "Bob").Add(x => x.ImageUrl, "javascript:one"));
 
         Assert.Equal(2, log.Entries.Count(line => line.Category == "QuasarButton" && line.Message.Contains("Href is not an address", StringComparison.Ordinal)));
         Assert.Equal(2, log.Entries.Count(line => line.Category == "QuasarListItem" && line.Message.Contains("Href is not an address", StringComparison.Ordinal)));
@@ -169,10 +218,10 @@ public sealed class QuasarS1FixLeftTests
         var (context, log) = Logged();
         using var _ = context;
 
-        context.Render<QuasarIconButton>(p => p.Add(x => x.Href, "javascript:x").Add(x => x.Label, "Go").Add(x => x.Icon, QuasarIcons.Close));
-        context.Render<QuasarListItem>(p => p.Add(x => x.Href, "javascript:x"));
-        var trail = context.Render<QuasarBreadcrumbs>(p => p.Add(x => x.Trail, new[] { new QuasarBreadcrumbItem("A", "javascript:x"), new QuasarBreadcrumbItem("B") }));
-        context.Render<QuasarAvatar>(p => p.Add(x => x.Name, "Ann").Add(x => x.ImageUrl, "javascript:x"));
+        using var iconButton = context.Render<QuasarIconButton>(p => p.Add(x => x.Href, "javascript:x").Add(x => x.Label, "Go").Add(x => x.Icon, QuasarIcons.Close));
+        using var listItem = context.Render<QuasarListItem>(p => p.Add(x => x.Href, "javascript:x"));
+        using var trail = context.Render<QuasarBreadcrumbs>(p => p.Add(x => x.Trail, new[] { new QuasarBreadcrumbItem("A", "javascript:x"), new QuasarBreadcrumbItem("B") }));
+        using var avatar = context.Render<QuasarAvatar>(p => p.Add(x => x.Name, "Ann").Add(x => x.ImageUrl, "javascript:x"));
 
         Assert.Equal(1, log.Entries.Count(line => line.Category == "QuasarIconButton" && line.Message.Contains("Href is not an address", StringComparison.Ordinal)));
         Assert.Equal(1, log.Entries.Count(line => line.Category == "QuasarListItem" && line.Message.Contains("Href is not an address", StringComparison.Ordinal)));

@@ -44,15 +44,18 @@ public sealed partial class QuasarGridTests
         Assert.Equal("content", grid.TextContent);
     }
 
-    [Fact]
-    public void SpacingWritesOnlyAStepCountSoTheThemeKeepsTheGap()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(6)]
+    [InlineData(20)]
+    public void SpacingWritesOnlyAStepCountSoTheThemeKeepsTheGap(int spacing)
     {
         using var context = new BunitContext();
-        using var cut = context.Render<QuasarGrid>(p => p.Add(x => x.Spacing, 6));
+        using var cut = context.Render<QuasarGrid>(p => p.Add(x => x.Spacing, spacing));
 
         var grid = cut.Find("div.quasar-grid");
         Assert.Equal("quasar-grid", grid.ClassName);
-        Assert.Equal("--quasar-grid-spacing:6", grid.GetAttribute("style"));
+        Assert.Equal("--quasar-grid-spacing:" + spacing.ToString(System.Globalization.CultureInfo.InvariantCulture), grid.GetAttribute("style"));
         Assert.DoesNotContain("gap", grid.GetAttribute("style"), StringComparison.Ordinal);
     }
 
@@ -127,6 +130,7 @@ public sealed partial class QuasarGridTests
         Assert.Equal("grid", grid.GetAttribute("data-test"));
     }
 
+    // A removal guard for the plain grid rule: no browser check runs the grid's gap and the nested reset.
     [Fact]
     public async Task TheStylesheetTextPinsThePlainGridClassStepSizeAndTheResetForNestedGrids()
     {
@@ -463,15 +467,11 @@ public sealed partial class QuasarGridTests
         Assert.Equal(expected, QuasarViewportSizes.FromWidth(width));
     }
 
+    // A removal guard for the breakpoints: no browser check reads them, so this only proves the stylesheet and the code agree.
     [Fact]
     public async Task TheStylesheetBreakpointsAreTheSameAsTheCodeThresholds()
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Quasar.sln")))
-            directory = directory.Parent;
-
-        var root = directory?.FullName ?? throw new InvalidOperationException("Repository root not found.");
-        var css = (await File.ReadAllTextAsync(Path.Combine(root, "Quasar", "wwwroot", "quasar-ui.css"))).ReplaceLineEndings("\n");
+        var css = await QuasarSourceText.ReadCodeAsync("Quasar", "wwwroot", "quasar-ui.css");
 
         var container = ContainerBreakpoint.Matches(css).Select(match => int.Parse(match.Groups["width"].Value, CultureInfo.InvariantCulture)).ToArray();
         var window = WindowBreakpoint.Matches(css).Select(match => int.Parse(match.Groups["width"].Value, CultureInfo.InvariantCulture)).ToArray();

@@ -141,7 +141,7 @@ public sealed class NativeAppearanceCollection;
 public sealed class NativeAppearanceTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "quasar-native-ui-" + Guid.NewGuid().ToString("N"));
-    private readonly FieldInfo _cache = typeof(MagnetarPaths).GetField("_cachedQuasarDirectory", BindingFlags.NonPublic | BindingFlags.Static)!;
+    private readonly FieldInfo _cache = TestMembers.Field(typeof(MagnetarPaths), "_cachedQuasarDirectory", BindingFlags.NonPublic | BindingFlags.Static);
     private readonly object? _previousRoot;
     private readonly BrandingService _branding;
 
@@ -207,8 +207,13 @@ public sealed class NativeAppearanceTests : IDisposable
         context.Services.AddSingleton(_branding);
         var navigation = new PrefixNavigation("https://dash.test/my-server-panel/");
         context.Services.AddSingleton<Microsoft.AspNetCore.Components.NavigationManager>(navigation);
-        void AssertImagesUnderPrefix(IRenderedComponent<Quasar.Client.Administration.AppearancePage> rendered) => Assert.All(rendered.FindAll("img"), image =>
-            Assert.StartsWith("/my-server-panel/", new Uri(new Uri(navigation.BaseUri), image.GetAttribute("src")).AbsolutePath, StringComparison.Ordinal));
+        void AssertImagesUnderPrefix(IRenderedComponent<Quasar.Client.Administration.AppearancePage> rendered)
+        {
+            var images = rendered.FindAll("img");
+            Assert.NotEmpty(images);
+            Assert.All(images, image =>
+                Assert.StartsWith("/my-server-panel/", new Uri(new Uri(navigation.BaseUri), image.GetAttribute("src")).AbsolutePath, StringComparison.Ordinal));
+        }
 
         using var page = context.Render<Quasar.Client.Administration.AppearancePage>();
         AssertImagesUnderPrefix(page); // Dark palette, default logos.
@@ -343,7 +348,7 @@ public sealed class NativeAppearanceTests : IDisposable
             metrics.GetStore(agent.TelemetryKey)!.Ingest(sample);
         }
         using var clusters = new ClusterCatalog(NullLogger<ClusterCatalog>.Instance, new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["Quasar:ClusterCatalogPath"] = Path.Combine(_root, "clusters-" + Guid.NewGuid().ToString("N")) }).Build());
+            .AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal) { ["Quasar:ClusterCatalogPath"] = Path.Combine(_root, "clusters-" + Guid.NewGuid().ToString("N")) }).Build());
         await clusters.CreateAsync(new("cluster", "Survival cluster", "http://gateway.test", "ADMIN"), default);
         context.Services.AddSingleton(clusters);
         if (migrateLegacySelection)
@@ -360,8 +365,9 @@ public sealed class NativeAppearanceTests : IDisposable
         var page = context.Render<Quasar.Client.Components.AnalyticsView>();
         var labels = page.FindComponents<MudCheckBox<bool>>().Select(box => box.Instance.Label).ToList();
         Assert.Equal(["Survival cluster"], labels);
-        Assert.Contains("other-slot", page.Find(".analytics-node-legend").TextContent);
-        Assert.Contains("slot", page.Find(".analytics-node-legend").TextContent);
+        var legend = page.Find(".analytics-node-legend").Children;
+        Assert.Equal(2, legend.Length);
+        Assert.Equal(["other-slot", "slot"], legend.Select(span => span.TextContent).ToArray());
         Assert.DoesNotContain("epoch", page.Markup);
         Assert.DoesNotContain("same-slot-name", page.Markup);
         Assert.Contains($"Total process CPU: {NumberText.Display(40.0, "0.0")}%", page.Find(".analytics-chip-row").TextContent);
@@ -530,10 +536,10 @@ public sealed class NativeAppearanceTests : IDisposable
                 Snapshot = new() { UniqueName = name, IsRunning = true, ServerName = names[i], WorldName = worlds[i], HostName = i < 3 ? "eu-01" : "eu-02",
                     Metrics = new() { PlayersOnline = players[i], MaxPlayers = slots[i], SimSpeed = i == 1 ? .92f : 1f, ServerCpuLoadPercent = 62 + i * 25, MemoryWorkingSetMb = memory[i] } } };
             var state = Activator.CreateInstance(stateType)!;
-            stateType.GetProperty("UniqueName")!.SetValue(state, name);
-            stateType.GetProperty("Definition")!.SetValue(state, definition);
-            stateType.GetProperty("State")!.SetValue(state, i < 5 ? DedicatedServerProcessState.Running : DedicatedServerProcessState.Stopped);
-            stateType.GetProperty("StartedAtUtc")!.SetValue(state, TimeProvider.System.GetUtcNow().AddMinutes(-5 - i));
+            TestMembers.Property(stateType, "UniqueName").SetValue(state, name);
+            TestMembers.Property(stateType, "Definition").SetValue(state, definition);
+            TestMembers.Property(stateType, "State").SetValue(state, i < 5 ? DedicatedServerProcessState.Running : DedicatedServerProcessState.Stopped);
+            TestMembers.Property(stateType, "StartedAtUtc").SetValue(state, TimeProvider.System.GetUtcNow().AddMinutes(-5 - i));
             states[name] = state;
         }
         context.Services.AddSingleton(catalog); context.Services.AddSingleton(clusters);

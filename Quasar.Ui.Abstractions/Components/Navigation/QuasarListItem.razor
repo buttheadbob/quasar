@@ -17,9 +17,10 @@
             @Inner
         </a>
     }
-    else if (Href is not null && Disabled)
+    else if (!string.IsNullOrWhiteSpace(Href) && Disabled)
     {
-        @* A disabled link item: no address to follow and no handler, as QuasarButton does for a disabled link. *@
+        @* A disabled link item: no address to follow and no handler, as QuasarButton does for a disabled link. A blank
+           Href draws no link at all, as it does for an enabled item. *@
         <a @attributes="LinkAttributes" class="@CssClass" role="link" aria-disabled="true" aria-current="@(Selected ? "page" : null)">
             @Inner
         </a>
@@ -59,8 +60,9 @@
     protected override void OnParametersSet()
     {
         // Written once for each instance that is given a refused address, not once for the control type.
-        QuasarUrlSafety.WarnWhileRefused(Href is not null && !QuasarUrlSafety.IsSafeHref(Href), Warnings,
-            "Quasar QuasarListItem: Href is not an address the kit follows (use a relative path, or an http, https, mailto or tel address), so it is drawn as a link that cannot be followed.", ref _reportedHref);
+        // A blank Href is not a mistake: it draws the item without a link, as QuasarBreadcrumbs does.
+        QuasarUrlSafety.WarnWhileRefused(!string.IsNullOrWhiteSpace(Href) && !QuasarUrlSafety.IsSafeHref(Href), Warnings,
+            "Quasar QuasarListItem: Href is not an address the kit follows (use a relative path, or an http, https, mailto or tel address), so the item is drawn without a link (a button when it has OnClick, otherwise plain text; a disabled item is drawn as a link that cannot be followed).", ref _reportedHref);
     }
 
     // The item draws a handler of its own that checks Disabled when it runs: Blazor keeps an earlier handler id working until
@@ -140,7 +142,39 @@
     [Parameter(CaptureUnmatchedValues = true)]
     public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
 
-    private RenderFragment Inner => @<text>
+    // The content is the same render fragment render after render unless one of the values it draws changes, so it is
+    // built once and kept beside those values. Drawn for every row of a list, a new one for each row on each render.
+    private RenderFragment? _inner;
+    private string? _innerIcon;
+    private string? _innerIconLabel;
+    private QuasarTone? _innerTone;
+    private string? _innerDescription;
+    private RenderFragment? _innerContent;
+
+    private RenderFragment Inner
+    {
+        get
+        {
+            if (_inner is not null
+                && string.Equals(_innerIcon, Icon, StringComparison.Ordinal)
+                && string.Equals(_innerIconLabel, IconLabel, StringComparison.Ordinal)
+                && _innerTone == IconTone
+                && string.Equals(_innerDescription, Description, StringComparison.Ordinal)
+                && ReferenceEquals(_innerContent, ChildContent))
+            {
+                return _inner;
+            }
+
+            _innerIcon = Icon;
+            _innerIconLabel = IconLabel;
+            _innerTone = IconTone;
+            _innerDescription = Description;
+            _innerContent = ChildContent;
+            return _inner = BuildInner();
+        }
+    }
+
+    private RenderFragment BuildInner() => @<text>
         @if (!string.IsNullOrWhiteSpace(Icon))
         {
             @if (string.IsNullOrWhiteSpace(IconLabel))
@@ -164,7 +198,21 @@
         }
     </text>;
 
-    private string CssClass => string.IsNullOrWhiteSpace(Class)
-        ? "quasar-list-item"
-        : $"quasar-list-item {Class}";
+    // The same class text render after render while Class does not change.
+    private string _cssClass = "quasar-list-item";
+    private string? _cssClassFor;
+
+    private string CssClass
+    {
+        get
+        {
+            if (!string.Equals(Class, _cssClassFor, StringComparison.Ordinal))
+            {
+                _cssClassFor = Class;
+                _cssClass = string.IsNullOrWhiteSpace(Class) ? "quasar-list-item" : $"quasar-list-item {Class}";
+            }
+
+            return _cssClass;
+        }
+    }
 }

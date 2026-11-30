@@ -5,7 +5,7 @@
 
 <div class="@FieldClass" aria-busy="@(IsValidating ? "true" : null)">
     <label class="@_choiceClass">
-        <input @attributes="AdditionalAttributes"
+        <input @attributes="OwnAttributes"
                type="checkbox"
                id="@FieldId"
                checked="@CurrentValue"
@@ -29,6 +29,14 @@
     private bool _lastIndeterminate;
     private bool _shown;
     private string _choiceClass = "quasar-choice quasar-checkbox";
+
+    // The names the box draws itself: a page's attribute with one of them in another letter case would be drawn beside the
+    // control's own, and the browser would apply its later value over it. aria-label is not one of them: the box draws no name
+    // of its own, so a page may name it.
+    private static readonly string[] OwnedNames =
+        ["type", "id", "checked", "disabled", "aria-invalid", "aria-required", "aria-describedby"];
+
+    private IReadOnlyDictionary<string, object>? OwnAttributes => QuasarAttributes.WithoutNames(AdditionalAttributes, OwnedNames);
 
     /// <summary>
     /// The colour of the checked box, from the palette. It sets only this control's own token,

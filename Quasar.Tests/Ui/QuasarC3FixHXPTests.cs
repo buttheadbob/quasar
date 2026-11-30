@@ -12,7 +12,7 @@ using Xunit;
 namespace Quasar.Tests.Ui;
 
 /// <summary>
-/// Fixes after the complete run C3 (agent HXP): product code items 1-19 and the code side of item 27. A button link and an
+/// Tests for: a button link and an
 /// icon button link that open another page, a skeleton table with a style, a column format the value rejects, a nullable
 /// property chain, the tree's null key and in-place keys, the toast clock, the required text size, the reorder list's
 /// announcement, the listbox filter, the date field's early years, and the grid's copy. The browser script and stylesheet
@@ -44,7 +44,7 @@ public sealed class QuasarC3FixHXPTests
 
     private static Task<string> RepositoryTextAsync(params string[] parts) => QuasarSourceText.ReadCodeAsync(parts);
 
-    // ---- 1: the icon button link ----
+    // ---- The icon button link ----
 
     [Fact]
     public void AnIconButtonLinkWithATargetGetsTheRelThatKeepsTheOpenedPageAway()
@@ -89,7 +89,7 @@ public sealed class QuasarC3FixHXPTests
         Assert.Null(cut.Find("a").GetAttribute("target"));
     }
 
-    // ---- 2: the skeleton table's style ----
+    // ---- The skeleton table's style ----
 
     [Fact]
     public void ASkeletonTableKeepsItsColumnCountWhenTheCallerGivesAStyle()
@@ -116,7 +116,7 @@ public sealed class QuasarC3FixHXPTests
         Assert.Equal("--quasar-skeleton-columns:3", cut.Find("div.quasar-skeleton-table").GetAttribute("style"));
     }
 
-    // ---- 3: a column format the type rejects ----
+    // ---- A column format the type rejects ----
 
     [Fact]
     public void AFormatTheValueTypeRejectsShowsThePlainValueAndDoesNotThrow()
@@ -148,7 +148,7 @@ public sealed class QuasarC3FixHXPTests
         Assert.Contains("2026", cut.Find("tbody td").TextContent, StringComparison.Ordinal);
     }
 
-    // ---- 4: a property through a nullable value type with nothing in it ----
+    // ---- A property through a nullable value type with nothing in it ----
 
     [Fact]
     public void APropertyThroughAnEmptyNullableGivesNullInsteadOfThrowing()
@@ -159,7 +159,7 @@ public sealed class QuasarC3FixHXPTests
         Assert.Equal(2026, access.Get(new Row("Beta", new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc), 1)));
     }
 
-    // ---- 8, 9: the tree ----
+    // ---- The tree ----
 
     private sealed record Node(string Id, string? Key, List<Node> Kids);
 
@@ -202,7 +202,7 @@ public sealed class QuasarC3FixHXPTests
         Assert.Equal([true, true], cut.FindAll("input.quasar-tree-check").Select(box => box.HasAttribute("checked")).ToArray());
     }
 
-    // ---- 10: the toast clock ----
+    // ---- The toast clock ----
 
     [Fact]
     public void AStepOfTheWallClockWhileAToastIsHeldDoesNotChangeItsRemainingTime()
@@ -226,13 +226,15 @@ public sealed class QuasarC3FixHXPTests
         Assert.Empty(service.Snapshot);
     }
 
-    // ---- 11: the required text's size ----
+    // ---- The required text's size ----
 
     [Fact]
     public void ATemplateWithVeryManyMarkersDoesNotOverflowTheTextSize()
     {
+        // 60,000 markers with a 40,000-character label needs more than int.MaxValue characters, so 32-bit arithmetic would
+        // wrap; the cap must leave the label out instead.
         var template = string.Concat(Enumerable.Repeat("{0}", 60_000)) + " is required";
-        var label = new string('x', 5_000);
+        var label = new string('x', 40_000);
 
         var text = QuasarRequiredText.ApplyLabel(template, label);
 
@@ -241,7 +243,7 @@ public sealed class QuasarC3FixHXPTests
         Assert.Equal("Name is required", QuasarRequiredText.ApplyLabel("{0} is required", "Name"));
     }
 
-    // ---- 12: the reorder list ----
+    // ---- The reorder list ----
 
     [Fact]
     public async Task AMoveTheHandlerRefusedByThrowingIsNotAnnounced()
@@ -265,18 +267,19 @@ public sealed class QuasarC3FixHXPTests
     {
         await using var context = new BunitContext();
         context.JSInterop.Mode = JSRuntimeMode.Loose;
+        var items = new List<string> { "A", "B", "C" };
         using var cut = context.Render<QuasarReorderList<string>>(p => p
             .Add(x => x.Label, "Order")
-            .Add(x => x.Items, ["A", "B", "C"])
+            .Add(x => x.Items, items)
             .Add(x => x.ItemTemplate, item => builder => builder.AddContent(0, item))
-            .Add(x => x.OnReorder, EventCallback.Factory.Create<QuasarReorderEventArgs>(this, _ => { })));
+            .Add(x => x.OnReorder, EventCallback.Factory.Create<QuasarReorderEventArgs>(this, args => args.Apply(items))));
 
         await cut.Find("button[aria-label='Move B down']").ClickAsync();
 
         Assert.Contains("B moved to position 3 of 3", cut.Find("[role=status]").TextContent, StringComparison.Ordinal);
     }
 
-    // ---- 13: the listbox filter ----
+    // ---- The listbox filter ----
 
     [Fact]
     public async Task ATypedFilterIsDroppedWhenFilterableIsTurnedOff()
@@ -298,7 +301,7 @@ public sealed class QuasarC3FixHXPTests
         Assert.Empty(cut.FindAll("input[type=search]"));
     }
 
-    // ---- 14: key handlers without a key ----
+    // ---- Key handlers without a key ----
 
     [Fact]
     public async Task TheScriptTextPinsTheGuardsThatKeepItFromReadingAKeyThatIsNotThere()
@@ -310,7 +313,7 @@ public sealed class QuasarC3FixHXPTests
         Assert.DoesNotContain("event.altKey || event.key.length !== 1", script, StringComparison.Ordinal);
     }
 
-    // ---- 15: the button's own state ----
+    // ---- The button's own state ----
 
     [Fact]
     public void ABusyButtonKeepsItsOwnBusyStateWhateverTheCallerPasses()
@@ -340,7 +343,7 @@ public sealed class QuasarC3FixHXPTests
         Assert.Equal("true", link.GetAttribute("aria-disabled"));
     }
 
-    // ---- 18: the date field's early years ----
+    // ---- The date field's early years ----
 
     [Fact]
     public async Task ADateInAYearBelow1000IsHeldWhileTypingAndKeptWhenTheEditEnds()
@@ -375,7 +378,7 @@ public sealed class QuasarC3FixHXPTests
         Assert.Equal(new DateOnly?[] { new DateOnly(2026, 3, 4) }, values);
     }
 
-    // ---- 5, 6, 7: the table script (no browser here; the plugin-check browser run proves the behaviour) ----
+    // ---- The table script (no browser here; the plugin-check browser run proves the behaviour) ----
 
     [Fact]
     public async Task TheResizeScriptAndStylesheetTextPinTheDrawnHeadingsAndTheAutomaticLayoutUnderGroupHeadings()
@@ -396,17 +399,21 @@ public sealed class QuasarC3FixHXPTests
         var configs = await RepositoryTextAsync("Quasar", "wwwroot", "quasar-configs.js");
 
         Assert.Contains("function panelStorageKey(key) { return new URL(document.baseURI).pathname === \"/\" ? key : document.baseURI + key; }", configs, StringComparison.Ordinal);
-        Assert.Contains("const panelKey = (key) => new URL(document.baseURI).pathname === '/' ? key : document.baseURI + key;", script, StringComparison.Ordinal);
+        // The saved-view key is the host's own function, so the two copies cannot drift; the fallback keeps a page that
+        // loads this script without quasar-configs.js working.
+        Assert.Contains("const panelKey = (key) => typeof window.panelStorageKey === 'function'", script, StringComparison.Ordinal);
+        Assert.Contains("? window.panelStorageKey(key)", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("const panelKey = (key) => new URL(document.baseURI).pathname", script, StringComparison.Ordinal);
         Assert.Contains("window.localStorage.getItem(panelKey(key))", script, StringComparison.Ordinal);
         Assert.Contains("window.localStorage.setItem(panelKey(key), value)", script, StringComparison.Ordinal);
         Assert.DoesNotContain("window.localStorage.getItem(key)", script, StringComparison.Ordinal);
     }
 
-    // ---- 27 (code): copy uses only rows Items still holds, as export does ----
+    // ---- Copy uses only rows Items still holds, as export does ----
 
     private sealed record Server(string Name, int Load);
 
-    // With the default (decision 14) the table deselects Bravo itself when the page takes it out of Items. With
+    // With the default the table deselects Bravo itself when the page takes it out of Items. With
     // KeepHiddenSelection Bravo stays selected, so only the copy's own filter by Items keeps it out of the clipboard: the
     // second case is the one that tests that filter.
     [Theory]

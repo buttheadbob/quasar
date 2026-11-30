@@ -9,7 +9,7 @@
     @* One cascade of the edit context in every case, so the content keeps its place when a model or context arrives later. *@
     @* Keyed on the active context: when the model or the edit context is replaced, the content is built again, as EditForm
        does, because DataAnnotationsValidator and native inputs refuse a changed EditContext (and the fields reconnect). *@
-    <CascadingValue Value="ActiveContext" TValue="EditContext?" @key="ContextKey">
+    <CascadingValue Value="ActiveContext" TValue="EditContext" @key="ContextKey">
         @Root
     </CascadingValue>
 </CascadingValue>
@@ -265,11 +265,12 @@
     /// <summary>
     /// Adds a form-level error and re-renders the form. The error is only shown: it does not make <see cref="IsValid"/> false,
     /// and an edit or a new submit does not remove it. Call <see cref="ClearErrors"/> when it no longer applies, for example
-    /// when the user starts to fix what it names.
+    /// when the user starts to fix what it names. An error that is already shown is not added again, so a page that reports the
+    /// same failure on every attempt keeps one line.
     /// </summary>
     public void AddError(string error)
     {
-        if (string.IsNullOrWhiteSpace(error))
+        if (string.IsNullOrWhiteSpace(error) || _added.Contains(error))
             return;
 
         _added.Add(error);
@@ -426,14 +427,21 @@
     // a QuasarCombobox included) stops the submit and shows nowhere, so the log names it, once.
     private void WarnAboutUnclaimedMessages(EditContext context, HashSet<FieldIdentifier>? disabled, HashSet<FieldIdentifier>? enabled)
     {
+        // A property bound by one enabled and one disabled field is one property: its messages are counted once.
         var claimed = new List<string>();
-        foreach (var identifiers in new[] { enabled, disabled })
+        if (enabled is not null)
         {
-            if (identifiers is null)
-                continue;
-
-            foreach (var identifier in identifiers)
+            foreach (var identifier in enabled)
                 claimed.AddRange(context.GetValidationMessages(identifier));
+        }
+
+        if (disabled is not null)
+        {
+            foreach (var identifier in disabled)
+            {
+                if (enabled is null || !enabled.Contains(identifier))
+                    claimed.AddRange(context.GetValidationMessages(identifier));
+            }
         }
 
         var unclaimed = context.GetValidationMessages().Count() - claimed.Count;

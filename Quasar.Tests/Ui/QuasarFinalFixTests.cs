@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Quasar.Tests.Ui;
 
-/// <summary>The fixes from the final review: each test exercises the real path of one item.</summary>
+/// <summary>Each test exercises the real path of one item.</summary>
 public sealed class QuasarFinalFixTests
 {
     private static readonly string[] AThenB = ["a", "b"];
@@ -125,7 +125,8 @@ public sealed class QuasarFinalFixTests
         gate.SetResult(QuasarValidationResult.FromErrors("stale"));
 
         Assert.True(await settled!.WaitAsync(QuasarTestWait.Gate));
-        Assert.True(calls >= 2);
+        Assert.Equal(2, calls);
+        Assert.Empty(cut.Instance.Errors);
     }
 
     [Fact]
@@ -198,6 +199,8 @@ public sealed class QuasarFinalFixTests
             .Add(p => p.RowAttributes, row => new Dictionary<string, object>(StringComparer.Ordinal)
             {
                 ["onclick"] = "x",
+                ["ONCLICK"] = "y",
+                ["onmouseover"] = "z",
                 ["data-final-fix"] = row,
             })
             .Add(p => p.HeaderContent, (RenderFragment)(builder =>
@@ -213,5 +216,6 @@ public sealed class QuasarFinalFixTests
         Assert.Equal("a", rows[0].GetAttribute("data-final-fix"));
         Assert.Equal("b", rows[1].GetAttribute("data-final-fix"));
         Assert.All(rows, row => Assert.Null(row.GetAttribute("onclick")));
+        Assert.All(rows, row => Assert.Null(row.GetAttribute("onmouseover")));
     }
 }

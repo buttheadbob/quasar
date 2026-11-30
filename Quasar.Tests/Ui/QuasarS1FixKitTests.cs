@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Quasar.Tests.Ui;
 
-// Fixes after the stage 1 review of round dr3 for the kit outside the form fields (fix agent S1-K).
+// Regression tests for the kit outside the form fields.
 public sealed class QuasarS1FixKitTests
 {
     private sealed record Server(string Name, string Region);
@@ -30,7 +30,7 @@ public sealed class QuasarS1FixKitTests
         builder.CloseComponent();
     };
 
-    // ---- kit-1 CR-3, kit-3 CR-2 and SR-1: a colon is a scheme separator only before the first '/', '?' or '#' ----
+    // ---- A colon is a scheme separator only before the first '/', '?' or '#' ----
 
     [Theory]
     [InlineData("servers?filter=status:running", true)]
@@ -97,7 +97,7 @@ public sealed class QuasarS1FixKitTests
         Assert.Equal("true", cut.Find("a").GetAttribute("aria-disabled"));
     }
 
-    // ---- kit-1 CR-4: a skeleton label added later is drawn empty first ----
+    // ---- A skeleton label added later is drawn empty first ----
 
     [Fact]
     public void ASkeletonLabelSetAfterTheFirstRenderIsFilledByALaterRender()
@@ -123,23 +123,23 @@ public sealed class QuasarS1FixKitTests
         Assert.Equal("Loading", cut.Find("[role=status]").TextContent);
     }
 
-    // ---- kit-3 CR-1: automatic column headings ----
+    // ---- Automatic column headings ----
 
     private sealed class Names
     {
-        public string? IPv4Address { get; set; }
+        public string? IPv4Address => null;
 
-        public string? IPv6Enabled { get; set; }
+        public string? IPv6Enabled => null;
 
-        public string? URLs { get; set; }
+        public string? URLs => null;
 
-        public string? CPULoad { get; set; }
+        public string? CPULoad => null;
 
-        public string? RegionName { get; set; }
+        public string? RegionName => null;
 
-        public string? UserID { get; set; }
+        public string? UserID => null;
 
-        public string? XMLHttpRequest { get; set; }
+        public string? XMLHttpRequest => null;
     }
 
     [Fact]
@@ -154,7 +154,7 @@ public sealed class QuasarS1FixKitTests
         Assert.Equal("XML Http Request", QuasarMember.Of<Names>(row => row.XMLHttpRequest).Title);
     }
 
-    // ---- kit-3 CR-3 and kit-4 CR-kit4-4: every browser call has CancellationToken.None ----
+    // ---- every browser call has CancellationToken.None ----
 
     [Fact]
     public async Task TheMenuObserverCallsTheBrowserWithCancellationTokenNone()
@@ -200,7 +200,7 @@ public sealed class QuasarS1FixKitTests
         });
     }
 
-    // ---- kit-4 CR-kit4-1: the rows of a tree keep their elements when a sibling changes ----
+    // ---- the rows of a tree keep their elements when a sibling changes ----
 
     private sealed record Node(string Id, Node[]? Kids = null);
 
@@ -253,7 +253,7 @@ public sealed class QuasarS1FixKitTests
     public void ANestedTreeRowIsNotDrawnAgainWhenItsSiblingsChange()
     {
         using var context = Loose();
-        Node[] Tree(params string[] kids) => [new Node("root", kids.Select(id => new Node(id)).ToArray())];
+        static Node[] Tree(params string[] kids) => [new Node("root", kids.Select(id => new Node(id)).ToArray())];
         using var cut = context.Render<QuasarTreeView<Node>>(p => p
             .Add(x => x.Items, Tree("x", "y"))
             .Add(x => x.Children, node => node.Kids)
@@ -268,7 +268,7 @@ public sealed class QuasarS1FixKitTests
         Assert.Equal(created + 1, CountingItem.Created);
     }
 
-    // ---- kit-4 CR-kit4-2: only the handle starts a reorder ----
+    // ---- only the handle starts a reorder ----
 
     [Fact]
     public async Task OnlyTheHandleOfAReorderRowStartsADrag()
@@ -298,7 +298,7 @@ public sealed class QuasarS1FixKitTests
         Assert.Equal([new QuasarReorderEventArgs(0, 2)], moves);
     }
 
-    // ---- kit-4 CR-kit4-3: the row or the heading, not the grip, is what the drag image is made of ----
+    // ---- the row or the heading, not the grip, is what the drag image is made of ----
 
     [Fact]
     public async Task TheReorderMarkIsOnTheRowAndNotOnTheGrip()
@@ -349,7 +349,7 @@ public sealed class QuasarS1FixKitTests
         Assert.NotNull(cut.Find("thead th.quasar-table-heading").GetAttribute("data-quasar-reorder-item"));
     }
 
-    // ---- kit-4 CR-kit4-5: the same copy result again is announced again ----
+    // ---- the same copy result again is announced again ----
 
     [Fact]
     public async Task ASecondCopyWithTheSameResultDrawsTheStatusEmptyFirst()
@@ -373,7 +373,7 @@ public sealed class QuasarS1FixKitTests
         });
     }
 
-    // ---- kit-4 SEC-kit4-1: a saved view with an unpaired surrogate is replaced, not thrown ----
+    // ---- a saved view with an unpaired surrogate is replaced, not thrown ----
 
     [Fact]
     public async Task ASavedViewWithAnUnpairedSurrogateIsReplacedAtOnce()
@@ -394,7 +394,7 @@ public sealed class QuasarS1FixKitTests
         Assert.Equal(3, cut.FindAll("tbody tr").Count);
     }
 
-    // ---- kit-5 C1: a class passed to the pager or the toolbar is added ----
+    // ---- A class passed to the pager or the toolbar is added ----
 
     [Fact]
     public void ThePagerKeepsItsOwnClassBesideAnExtraClass()
@@ -419,7 +419,7 @@ public sealed class QuasarS1FixKitTests
             .Add(x => x.HeaderContent, OwnedColumns));
         await cut.WaitForAssertionAsync(() => Assert.NotEmpty(cut.FindAll(".quasar-table-toolbar")));
 
-        var toolbar = context.Render<QuasarTableToolbar<Server>>(p => p
+        using var toolbar = context.Render<QuasarTableToolbar<Server>>(p => p
             .Add(x => x.Table, cut.Instance)
             .AddUnmatched("class", "mine"));
 
@@ -428,7 +428,7 @@ public sealed class QuasarS1FixKitTests
         Assert.Contains("mine", classes, StringComparer.Ordinal);
     }
 
-    // ---- kit-5 C2: rows that nothing draws are reported ----
+    // ---- Rows that nothing draws are reported ----
 
     [Fact]
     public async Task ATableWithRowsAndNoWayToDrawTheirCellsWarnsOnce()
@@ -449,7 +449,7 @@ public sealed class QuasarS1FixKitTests
         Assert.Single(capture.Messages, m => m.Contains("nothing draws their cells", StringComparison.Ordinal));
     }
 
-    // ---- kit-5 C4: the heading's own attributes win in any letter case ----
+    // ---- The heading's own attributes win in any letter case ----
 
     [Fact]
     public async Task AColumnHeadingDoesNotDrawAnExtraWithTheNameOfItsOwnAttributeInAnotherLetterCase()
@@ -462,9 +462,12 @@ public sealed class QuasarS1FixKitTests
                 builder.OpenComponent<QuasarTableColumn<Server>>(0);
                 builder.AddAttribute(1, "Title", "Name");
                 builder.AddAttribute(2, "CellText", (Func<Server, string?>)(row => row.Name));
-                builder.AddAttribute(3, "SCOPE", "row");
-                builder.AddAttribute(4, "Data-Help", "name");
-                builder.AddAttribute(5, "class", "wide");
+                builder.AddMultipleAttributes(3, new Dictionary<string, object>(StringComparer.Ordinal)
+                {
+                    ["SCOPE"] = "row",
+                    ["Data-Help"] = "name",
+                    ["class"] = "wide",
+                });
                 builder.CloseComponent();
             })));
         await cut.WaitForAssertionAsync(() => Assert.NotEmpty(cut.FindAll("thead th")));
@@ -476,13 +479,13 @@ public sealed class QuasarS1FixKitTests
         Assert.Contains("wide", heading.ClassList, StringComparer.Ordinal);
     }
 
-    // ---- kit-5 C5: the select-all state is recorded only after the script took it ----
+    // ---- The select-all state is recorded only after the script took it ----
 
     [Fact]
     public async Task AFailedSelectAllCallIsTriedAgainByTheNextRender()
     {
         await using var context = Loose();
-        context.JSInterop.SetupVoid("quasarUi.setIndeterminate", _ => true).SetException(new JSException("missing"));
+        using var missingCall = context.JSInterop.SetupVoid("quasarUi.setIndeterminate", _ => true).SetException(new JSException("missing"));
         var selected = new List<Server> { Servers[0] };
         using var cut = context.Render<QuasarDataGrid<Server>>(p => p
             .Add(x => x.Items, Servers)
@@ -502,10 +505,10 @@ public sealed class QuasarS1FixKitTests
         cut.Render(p => p.Add(x => x.Class, "again"));
 
         await cut.WaitForAssertionAsync(() =>
-            Assert.True(context.JSInterop.Invocations.Count(call => call.Identifier == "quasarUi.setIndeterminate") > first));
+            Assert.True(context.JSInterop.Invocations.Where(call => call.Identifier == "quasarUi.setIndeterminate").Skip(first).Any()));
     }
 
-    // ---- kit-3 CR-5: a drawer and its toggle without an id are reported and draw no empty ids ----
+    // ---- A drawer and its toggle without an id are reported and draw no empty ids ----
 
     [Fact]
     public void ADrawerWithoutAnIdDrawsNoEmptyIdAndWarnsOnce()
@@ -546,7 +549,7 @@ public sealed class QuasarS1FixKitTests
         Assert.Equal("nav", cut.Find(".quasar-drawer-scrim").GetAttribute("data-quasar-drawer-scrim"));
     }
 
-    // ---- kit-3 CR-6: the scroll offset of a window stays inside the list ----
+    // ---- The scroll offset of a window stays inside the list ----
 
     [Fact]
     public void AForgedScrollOffsetIsKeptInsideTheList()
@@ -556,7 +559,9 @@ public sealed class QuasarS1FixKitTests
 
         window.Update(1e300, 400, 2);
 
-        Assert.True(window.ScrollOffset <= window.OffsetOf(7));
+        // The forged offset is kept inside the list at both ends: it is not below zero and it is exactly the largest offset.
+        Assert.Equal(window.OffsetOf(7), window.ScrollOffset);
+        Assert.True(window.ScrollOffset >= 0);
         Assert.True(window.Before <= window.OffsetOf(7));
     }
 
@@ -591,6 +596,7 @@ public sealed class QuasarS1FixKitTests
         var third = rows.Reuse(snapshot);
 
         Assert.Equal(reads, CountedRow.Reads);
+        Assert.Equal("A", first[0].Name);
         Assert.Same(first[0], third[0]);
         Assert.Same(first[1], third[1]);
         Assert.Same(second, third);

@@ -9,7 +9,7 @@ using Xunit;
 
 namespace Quasar.Tests.Ui;
 
-// Fixes after review round C1 for the kit tables, patterns and internals (fix agent FXB).
+// Regression tests for the kit tables, patterns and internals.
 public sealed class QuasarC1FixTablesTests
 {
     [Flags]
@@ -78,7 +78,7 @@ public sealed class QuasarC1FixTablesTests
             builder.AddContent(0, column);
     };
 
-    // ---- B1-F1: a total of float or double values has no binary noise ----
+    // ---- A total of float or double values has no binary noise ----
 
     private static readonly float[] TwoFloats = [0.1f, 0.2f];
     private static readonly double[] TwoDoubles = [0.1d, 0.2d];
@@ -108,7 +108,7 @@ public sealed class QuasarC1FixTablesTests
         Assert.True(double.IsNaN(Assert.IsType<double>(notANumber)));
     }
 
-    // ---- B1-F2: a CSS length may leave out the zero before its point ----
+    // ---- A CSS length may leave out the zero before its point ----
 
     [Theory]
     [InlineData(".5rem", ".5rem")]
@@ -123,7 +123,7 @@ public sealed class QuasarC1FixTablesTests
         Assert.Equal(expected, QuasarCssLength.Sanitize(value));
     }
 
-    // ---- B1-F3: a value is never read for placeholders ----
+    // ---- A value is never read for placeholders ----
 
     [Fact]
     public void TextFillNeverReplacesAPlaceholderInsideAValue()
@@ -134,7 +134,7 @@ public sealed class QuasarC1FixTablesTests
         Assert.Equal("{x}", QuasarText.Fill("{{0}}", string.Empty, "x"));
     }
 
-    // ---- B2-F1: a filter whose box the page took away goes ----
+    // ---- A filter whose box the page took away goes ----
 
     [Fact]
     public async Task TheFilterOfARemovedColumnIsDroppedAndNoLongerReachesLoadData()
@@ -215,7 +215,7 @@ public sealed class QuasarC1FixTablesTests
         await cut.WaitForAssertionAsync(() => Assert.True(cut.Instance.CanMoveRows));
     }
 
-    // ---- B2-F2: turning Virtualize off on a LoadData grid loads a page ----
+    // ---- Turning Virtualize off on a LoadData grid loads a page ----
 
     [Fact]
     public async Task TurningVirtualizeOffOnALoadDataGridLoadsAPage()
@@ -247,7 +247,7 @@ public sealed class QuasarC1FixTablesTests
         });
     }
 
-    // ---- B2-F3: columns of the same title in different groups are two columns ----
+    // ---- Columns of the same title in different groups are two columns ----
 
     [Fact]
     public async Task ColumnsOfTheSameTitleInTwoGroupsAreHiddenOneAtATime()
@@ -278,7 +278,7 @@ public sealed class QuasarC1FixTablesTests
         await cut.WaitForAssertionAsync(() => Assert.Equal(["1", "a", "2"], cut.FindAll("tbody td").Select(cell => cell.TextContent).ToArray()));
     }
 
-    // ---- B2-F4: a group heading narrows with the columns a narrow screen hides ----
+    // ---- A group heading narrows with the columns a narrow screen hides ----
 
     [Fact]
     public async Task AGroupHeadingIsSplitWhereThePriorityOfItsColumnsChanges()
@@ -290,8 +290,10 @@ public sealed class QuasarC1FixTablesTests
                 Column(row => row.Name),
                 Group("Use", Column(row => row.CpuMax, ("Priority", 2)), Column(row => row.RamMax)))));
 
-        var headings = cut.FindAll("tr.quasar-table-groups th.quasar-table-groupheading");
+        // The column outside every group gets a plain cell, not an empty column heading.
+        var headings = cut.FindAll("tr.quasar-table-groups .quasar-table-groupheading");
         Assert.Equal(3, headings.Count);
+        Assert.Equal("TD", headings[0].TagName);
         Assert.Equal("1", headings[0].GetAttribute("colspan"));
 
         // The part over the priority-2 column carries its class and keeps the title for screen readers only.
@@ -305,7 +307,7 @@ public sealed class QuasarC1FixTablesTests
         Assert.Equal("Use", headings[2].TextContent);
     }
 
-    // ---- B2-F5: the changed-cell mark ends without another render from the page ----
+    // ---- The changed-cell mark ends without another render from the page ----
 
     [Fact]
     public async Task AChangedCellLosesItsMarkWhenTheFlashIsOver()
@@ -329,7 +331,7 @@ public sealed class QuasarC1FixTablesTests
         await cut.WaitForAssertionAsync(() => Assert.Empty(cut.FindAll("td.quasar-table-changed, td.quasar-table-changed-b")));
     }
 
-    // ---- B2-F6: the totals label is not hidden with the first column ----
+    // ---- The totals label is not hidden with the first column ----
 
     private static IRenderedComponent<QuasarDataGrid<Row>> TotalsGrid(BunitContext context, int namePriority) =>
         context.Render<QuasarDataGrid<Row>>(parameters => parameters
@@ -361,7 +363,7 @@ public sealed class QuasarC1FixTablesTests
         await cut.WaitForAssertionAsync(() => Assert.Equal(["", "Total", "5"], cut.FindAll("tfoot td").Select(cell => cell.TextContent).ToArray()));
     }
 
-    // ---- B2-F7: the Shift hint only where Shift does something ----
+    // ---- The Shift hint only where Shift does something ----
 
     [Fact]
     public async Task OnlyAGridOffersShiftToSortByMoreColumns()
@@ -423,7 +425,7 @@ public sealed class QuasarC1FixTablesTests
         await cut.WaitForAssertionAsync(() => Assert.Single(cut.FindAll("tbody tr")));
     }
 
-    // ---- SB-S1: filter text is capped, and a saved view that cannot be read is replaced ----
+    // ---- Filter text is capped, and a saved view that cannot be read is replaced ----
 
     [Fact]
     public async Task FilterTextIsCutToWhatASavedViewKeeps()
@@ -489,7 +491,7 @@ public sealed class QuasarC1FixTablesTests
         });
     }
 
-    // ---- C3-11: the row in its edit form is marked for a dialog around the table ----
+    // ---- The row in its edit form is marked for a dialog around the table ----
 
     [Fact]
     public async Task TheRowInItsEditFormIsMarked()

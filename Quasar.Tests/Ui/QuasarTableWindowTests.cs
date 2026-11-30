@@ -9,7 +9,7 @@ using Xunit;
 
 namespace Quasar.Tests.Ui;
 
-// The windows onto long lists, the saved view, row moving across pages and the other things the first round of table tests left out.
+// The windows onto long lists, the saved view, row moving across pages and the other things the other table tests do not cover.
 public sealed class QuasarTableWindowTests
 {
     private enum Kind
@@ -272,7 +272,7 @@ public sealed class QuasarTableWindowTests
     [Fact]
     public async Task ARowOnALaterPageIsMovedByItsPlaceInTheWholeList()
     {
-        var moves = new List<QuasarReorderEventArgs>();
+        var moves = new QuasarSyncList<QuasarReorderEventArgs>();
         await using var context = Context();
         using var cut = context.Render<QuasarDataGrid<Server>>(p => p
             .Add(x => x.Items, Many(5))
@@ -286,7 +286,7 @@ public sealed class QuasarTableWindowTests
 
         await cut.FindAll("tbody tr")[0].QuerySelectorAll("button")[0].ClickAsync();
 
-        Assert.Equal([new QuasarReorderEventArgs(2, 1)], moves);
+        Assert.Equal([new QuasarReorderEventArgs(2, 1)], moves.Snapshot());
     }
 
     [Fact]
@@ -554,7 +554,7 @@ public sealed class QuasarTableWindowTests
         await cut.WaitForAssertionAsync(() => Assert.Equal(2, cut.FindAll("tbody th[scope=row]").Count));
         Assert.Contains("Load", cut.FindAll("tbody th[scope=row]")[0].TextContent, StringComparison.Ordinal);
 
-        await cut.FindAll("tbody th[scope=row]")[0].KeyDownAsync(new KeyboardEventArgs { Key = "ArrowDown", AltKey = true });
+        await cut.FindAll("tbody th[scope=row]")[0].TriggerEventAsync("onquasarmovecolumndown", EventArgs.Empty);
 
         Assert.Contains("Price", cut.FindAll("tbody th[scope=row]")[0].TextContent, StringComparison.Ordinal);
         Assert.Contains("Load", cut.FindAll("tbody th[scope=row]")[1].TextContent, StringComparison.Ordinal);

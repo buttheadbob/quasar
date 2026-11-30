@@ -8,7 +8,7 @@ using HostApp = Host::Quasar.Host;
 
 namespace Quasar.Tests;
 
-// SE-1281: the Gateway wrote its console into pipes read by the Host that started it. It outlives a Host
+// The Gateway wrote its console into pipes read by the Host that started it. It outlives a Host
 // restart, and from then on every line it wrote was lost: nothing read the pipes any more. Now it appends to
 // gateway.log in its run root, which the next Host follows. The stub Gateway is a shell printing a numbered
 // tick every 50 ms that, like a .NET Gateway, ignores SIGPIPE.

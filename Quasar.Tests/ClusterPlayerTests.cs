@@ -96,7 +96,7 @@ public sealed class ClusterPlayerTests : IDisposable
     [Fact]
     public async Task LiveUpdatesKeepPlayerRowsAndTheirPopovers()
     {
-        // QSR-16: every live update used to recreate each row with its tooltip and menu popovers,
+        // Every live update used to recreate each row with its tooltip and menu popovers,
         // and Firefox froze under the popover churn.
         await using var context = new OperationsBrowserContext();
         context.Services.AddMudServices();
@@ -502,7 +502,7 @@ public sealed class ClusterPlayerTests : IDisposable
     [Fact]
     public async Task ServerCellSeparatesInstanceNameFromAdmissionState()
     {
-        // SE-1389: the state was glued to the instance name, like "octahedron-testTicketPending".
+        // The state was glued to the instance name, like "octahedron-testTicketPending".
         using var handler = new Gateway();
         handler.Clients = [Gateway.Player with { AdmissionState = "TicketPending" }, Gateway.Player with { ClientId = 9, PlayerName = "Admitted player" }];
         await using var context = await PlayerContextAsync(handler);

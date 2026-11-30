@@ -30,7 +30,8 @@ SOURCE_LINE = re.compile(r"^- `([^`]+)`")
 
 
 def pages() -> list[Path]:
-    # Ordered by name as plain text: sorting the paths themselves is case-insensitive on Windows and case-sensitive on Linux.
+    # Ordered by name as plain text: sorting the paths themselves is case-insensitive
+    # on Windows and case-sensitive on Linux.
     return sorted(BOOK.glob("*.md"), key=lambda page: page.name)
 
 
@@ -139,7 +140,9 @@ def stale() -> int:
             print(f"{page}:\n  " + "\n  ".join(reasons))
     covered = {s for listed in current().values() for s in listed}
     unread = sorted(
-        p.relative_to(REPO).as_posix() for pattern in WATCHED for p in REPO.glob(pattern)
+        p.relative_to(REPO).as_posix()
+        for pattern in WATCHED
+        for p in REPO.glob(pattern)
     )
     unread = [p for p in unread if p not in covered and p not in hashes]
     if unread:
@@ -151,7 +154,9 @@ def stale() -> int:
 def record() -> int:
     listed = sorted({s for sources_ in current().values() for s in sources_})
     watched = {
-        p.relative_to(REPO).as_posix() for pattern in WATCHED for p in REPO.glob(pattern)
+        p.relative_to(REPO).as_posix()
+        for pattern in WATCHED
+        for p in REPO.glob(pattern)
     }
     commit = subprocess.run(
         ["git", "-C", str(REPO), "rev-parse", "HEAD"],

@@ -114,11 +114,15 @@ public sealed class QuasarInputControlTests
             .Add(x => x.Max, 10)
             .Add(x => x.ValueChanged, EventCallback.Factory.Create<double>(this, value => committed = value)));
 
+        // The default step is 1, so a scripted value between two stops is committed at the nearest stop.
         cut.Find("input").Change("7.5");
-        Assert.Equal(7.5, committed);
+        Assert.Equal(8, committed);
 
         cut.Find("input").Change("99");
         Assert.Equal(10, committed);
+
+        cut.Find("input").Change("-5");
+        Assert.Equal(0, committed);
     }
 
     [Fact]
@@ -210,6 +214,7 @@ public sealed class QuasarInputControlTests
             .Add(x => x.AllowClear, true)
             .Add(x => x.Value, 2));
 
+        Assert.Empty(cut.FindAll(".quasar-input-error"));
         // Clearing the rating leaves it empty, which a required rating refuses.
         cut.Find(".quasar-rating-clear").Click();
 
@@ -314,6 +319,7 @@ public sealed class QuasarInputControlTests
             .Add(x => x.Length, 4)
             .Add(x => x.Value, "12"));
 
+        Assert.Empty(cut.FindAll(".quasar-input-error"));
         cut.Find("input").TriggerEvent("onblur", new FocusEventArgs());
 
         cut.WaitForAssertion(() => Assert.Contains(
@@ -382,6 +388,7 @@ public sealed class QuasarInputControlTests
             .Add(x => x.Required, true)
             .Add(x => x.Value, "12-3"));
 
+        Assert.Empty(cut.FindAll(".quasar-input-error"));
         cut.Find("input").TriggerEvent("onblur", new FocusEventArgs());
 
         cut.WaitForAssertion(() => Assert.Contains(

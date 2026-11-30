@@ -2,7 +2,11 @@ using Quasar.Ui.Components;
 
 namespace Quasar.Ui;
 
-/// <summary>The side of its trigger on which a floating panel, such as a menu or a tooltip, opens.</summary>
+/// <summary>
+/// The side of its trigger on which a floating panel, such as a menu or a tooltip, opens. It also gives the side on which
+/// the bar of a <see cref="Quasar.Ui.Components.QuasarTabs"/> sits, where <see cref="Top"/> and <see cref="Bottom"/> put the
+/// bar above or below the panels and <see cref="Start"/> and <see cref="End"/> give a side bar.
+/// </summary>
 /// <remarks>
 /// <see cref="Start"/> and <see cref="End"/> follow the reading direction, so a panel that opens
 /// at the start sits on the left in English and on the right in Arabic. A panel that would leave the
@@ -10,16 +14,16 @@ namespace Quasar.Ui;
 /// </remarks>
 public enum QuasarPlacement
 {
-    /// <summary>Below the trigger.</summary>
+    /// <summary>Below the trigger, or above the panels for a tab bar.</summary>
     Bottom = 0,
 
-    /// <summary>Above the trigger.</summary>
+    /// <summary>Above the trigger, or above the panels for a tab bar.</summary>
     Top = 1,
 
-    /// <summary>Before the trigger, in the reading direction.</summary>
+    /// <summary>Before the trigger, in the reading direction, or at that side for a tab bar.</summary>
     Start = 2,
 
-    /// <summary>After the trigger, in the reading direction.</summary>
+    /// <summary>After the trigger, in the reading direction, or at that side for a tab bar.</summary>
     End = 3,
 }
 

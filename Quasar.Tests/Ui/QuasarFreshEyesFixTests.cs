@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Quasar.Tests.Ui;
 
-/// <summary>Regression tests for the problems the fresh-eyes review found.</summary>
+/// <summary>Regression tests for form and control edge cases.</summary>
 public sealed class QuasarFreshEyesFixTests
 {
     private static RenderFragment Text(string text) => builder => builder.AddContent(0, text);
@@ -19,10 +19,10 @@ public sealed class QuasarFreshEyesFixTests
         using var cut = context.Render<QuasarForm>(parameters => parameters
             .Add(p => p.OnSubmit, EventCallback.Factory.Create(this, () => { })));
 
-        // The form element's own submit handler carries the stop-propagation attribute (not some other part of its markup).
-        Assert.Contains(cut.Find("form").Attributes, attribute =>
-            attribute.Name.Contains("onsubmit", StringComparison.OrdinalIgnoreCase)
-            && attribute.Name.Contains("stoppropagation", StringComparison.OrdinalIgnoreCase));
+        // The form element's own submit handler carries both attributes (not some other part of its markup).
+        var form = cut.Find("form");
+        Assert.True(form.HasAttribute("blazor:onsubmit:stoppropagation"), form.OuterHtml);
+        Assert.True(form.HasAttribute("blazor:onsubmit:preventdefault"), form.OuterHtml);
     }
 
     [Fact]
@@ -80,9 +80,14 @@ public sealed class QuasarFreshEyesFixTests
             .Add(x => x.ActiveTab, "b")
             .Add(x => x.KeepAlive, true));
 
-        cut.Render(p => p.Add(x => x.Tabs, [a]).Add(x => x.ActiveTab, "a"));
+        // KeepAlive keeps the inactive tab as a hidden panel, so the removal below has one to drop.
         cut.Render(p => p.Add(x => x.Tabs, [a, b]).Add(x => x.ActiveTab, "a"));
+        Assert.Equal(2, cut.FindAll("[role=tabpanel]").Count);
 
+        cut.Render(p => p.Add(x => x.Tabs, [a]).Add(x => x.ActiveTab, "a"));
+        Assert.Single(cut.FindAll("[role=tabpanel]"));
+
+        cut.Render(p => p.Add(x => x.Tabs, [a, b]).Add(x => x.ActiveTab, "a"));
         Assert.Single(cut.FindAll("[role=tabpanel]"));
     }
 
@@ -134,5 +139,8 @@ public sealed class QuasarFreshEyesFixTests
         await cut.WaitForAssertionAsync(() => Assert.Contains(
             context.JSInterop.Invocations,
             call => call.Identifier == "quasarUi.windows.detach" && (string?)call.Arguments[0] == "first-list"));
+        await cut.WaitForAssertionAsync(() => Assert.Contains(
+            context.JSInterop.Invocations,
+            call => call.Identifier == "quasarUi.windows.attach" && (string?)call.Arguments[0] == "second-list"));
     }
 }

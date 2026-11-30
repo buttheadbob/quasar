@@ -2,6 +2,7 @@ using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
+using Xunit;
 
 namespace Quasar.Tests.Ui;
 
@@ -19,6 +20,37 @@ internal static class QuasarFieldClock
         context.JSInterop.Mode = JSRuntimeMode.Loose;
         context.Services.AddSingleton<TimeProvider>(time);
         return context;
+    }
+
+    /// <summary>The same context with a clock that counts the timers made on it, for a test that waits for a pause.</summary>
+    public static BunitContext CountingContext(out QuasarCountingClock time)
+    {
+        time = new QuasarCountingClock();
+        var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Loose;
+        context.Services.AddSingleton<TimeProvider>(time);
+        return context;
+    }
+
+    /// <summary>
+    /// Types into a filter box whose pause runs on <paramref name="clock"/>. The input event lasts through the pause, so the
+    /// event's task is kept, the clock is moved once the control has made its timer, and only then is the task awaited.
+    /// Waiting for the timer rather than assuming one dispatcher turn is enough keeps the test right when the control awaits
+    /// before its pause; a control that makes no timer fails here instead of at the gate.
+    /// </summary>
+    public static async Task FilterAsync<T>(IRenderedComponent<T> cut, QuasarCountingClock clock, string selector, string text)
+        where T : IComponent
+    {
+        var timers = clock.Timers;
+        var typing = cut.Find(selector).InputAsync(text);
+        for (var turn = 0; turn < DrainTurns && clock.Timers == timers; turn++)
+        {
+            await SettleAsync(cut);
+        }
+
+        Assert.True(clock.Timers != timers, "The control did not make its filter pause on the clock.");
+        clock.Advance(TimeSpan.FromMilliseconds(150));
+        await typing.WaitAsync(QuasarTestWait.Gate, TimeProvider.System);
     }
 
     /// <summary>

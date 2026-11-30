@@ -9,7 +9,7 @@ using Xunit.Abstractions;
 
 namespace Quasar.Tests;
 
-// SE-1820: plugin statistics history per label, kept per cluster, rolled up by each field's hints,
+// Plugin statistics history per label, kept per cluster, rolled up by each field's hints,
 // bounded on disk and reloaded after a Quasar restart.
 public sealed class PluginStatsHistoryTests(ITestOutputHelper output) : IDisposable
 {

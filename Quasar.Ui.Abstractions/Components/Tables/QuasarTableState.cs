@@ -24,7 +24,10 @@ public readonly record struct QuasarTableState(
 {
     /// <summary>
     /// True when both states ask for the same page, size and sort, with the same filter texts (by column key) and the same
-    /// tie-breaking columns in the same order. A missing filter list equals an empty one.
+    /// tie-breaking columns in the same order. A missing filter list equals an empty one. The filter keys are looked up in
+    /// both directions, so two states answer the same way whichever is asked, even when their dictionaries compare keys
+    /// differently (a caller's dictionary that ignores case, for example). The table itself always compares keys
+    /// <see cref="StringComparison.Ordinal"/>.
     /// </summary>
     /// <param name="other">The state to compare with.</param>
     public bool Equals(QuasarTableState other) =>
@@ -71,9 +74,17 @@ public readonly record struct QuasarTableState(
         if (leftCount == 0)
             return true;
 
+        // Both directions: the dictionaries can compare their keys differently, and one lookup then finds a key the other
+        // does not, which would make the answer depend on the order of the two states.
         foreach (var pair in left!)
         {
             if (!right!.TryGetValue(pair.Key, out var other) || !string.Equals(pair.Value, other, StringComparison.Ordinal))
+                return false;
+        }
+
+        foreach (var pair in right!)
+        {
+            if (!left!.TryGetValue(pair.Key, out var other) || !string.Equals(pair.Value, other, StringComparison.Ordinal))
                 return false;
         }
 

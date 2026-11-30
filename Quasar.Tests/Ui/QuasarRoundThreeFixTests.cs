@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Quasar.Tests.Ui;
 
-/// <summary>Regression tests for the third review round: logging limits, the grid's own band tracking, popover and window state.</summary>
+/// <summary>Regression tests for logging limits, the grid's own band tracking, popover and window state.</summary>
 public sealed class QuasarRoundThreeFixTests
 {
     private static DotNetObjectReference<QuasarSizeObserver> SizeObserver(BunitContext context) =>

@@ -197,11 +197,16 @@
 
     private bool IsBusy => Loading || _busy;
 
-    private string PopoverId => $"quasar-menu-{_id}";
+    // Built once: they depend only on the instance id and are read on every render.
+    private string? _popoverId;
+    private string? _anchorName;
+    private string? _labelId;
 
-    private string AnchorName => $"--quasar-menu-{_id}";
+    private string PopoverId => _popoverId ??= $"quasar-menu-{_id}";
 
-    private string LabelId => $"quasar-menu-label-{_id}";
+    private string AnchorName => _anchorName ??= $"--quasar-menu-{_id}";
+
+    private string LabelId => _labelId ??= $"quasar-menu-label-{_id}";
 
     /// <inheritdoc />
     protected override void OnParametersSet()
@@ -217,8 +222,8 @@
         _describeByLabel = _nameFromText && !string.IsNullOrWhiteSpace(Label)
             && !string.Equals(Label, Text, StringComparison.Ordinal);
         BuildTriggerAttributes();
-        _triggerCss = BuildTriggerClass();
-        _panelStyle = BuildPanelStyle();
+        RebuildTriggerClass();
+        RebuildPanelStyle();
 
         // Whether the script is needed changed, so a failed attempt to start it is worth another try.
         var observe = OpenChanged.HasDelegate || Lazy;
@@ -447,7 +452,8 @@
         {
             if (string.Equals(name, "style", StringComparison.OrdinalIgnoreCase))
             {
-                if (value is string text && !string.IsNullOrWhiteSpace(text))
+                var text = value?.ToString();
+                if (!string.IsNullOrWhiteSpace(text))
                     style = style + ";" + text;
             }
             else
@@ -458,6 +464,47 @@
 
         _triggerAttributes = rest;
         _triggerStyle = style;
+    }
+
+    // The class and the panel style are rebuilt only when a value they are made from changes.
+    private bool _classBuilt;
+    private bool _classButtonStyle;
+    private string? _classTriggerClass;
+    private QuasarTone _classTone;
+    private QuasarVariant _classVariant;
+    private QuasarSize _classSize;
+
+    private void RebuildTriggerClass()
+    {
+        if (_classBuilt && _classButtonStyle == _buttonStyle && _classTone == Tone && _classVariant == Variant
+            && _classSize == Size && string.Equals(_classTriggerClass, TriggerClass, StringComparison.Ordinal))
+            return;
+
+        _classBuilt = true;
+        _classButtonStyle = _buttonStyle;
+        _classTone = Tone;
+        _classVariant = Variant;
+        _classSize = Size;
+        _classTriggerClass = TriggerClass;
+        _triggerCss = BuildTriggerClass();
+    }
+
+    private bool _styleBuilt;
+    private QuasarPlacement _stylePlacement;
+    private QuasarAlign _styleAlign;
+    private string? _styleMaxHeight;
+
+    private void RebuildPanelStyle()
+    {
+        if (_styleBuilt && _stylePlacement == Placement && _styleAlign == Align
+            && string.Equals(_styleMaxHeight, MaxHeight, StringComparison.Ordinal))
+            return;
+
+        _styleBuilt = true;
+        _stylePlacement = Placement;
+        _styleAlign = Align;
+        _styleMaxHeight = MaxHeight;
+        _panelStyle = BuildPanelStyle();
     }
 
     private string BuildTriggerClass()

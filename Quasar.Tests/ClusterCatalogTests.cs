@@ -181,7 +181,7 @@ public sealed class ClusterCatalogTests : IDisposable
         Assert.False(activated.IsProvenStopped());
     }
 
-    // SE-799: the names are in the active deployment now, or gone with a rollback or restore.
+    // The names are in the active deployment now, or gone with a rollback or restore.
     [Fact]
     public async Task ActivationEndsStagedNames()
     {
@@ -207,7 +207,7 @@ public sealed class ClusterCatalogTests : IDisposable
         Assert.Null(activated.StagedRevision);
     }
 
-    // SE-822: a dependency selection keeps Quasar's staging as the next base. A new preparation, a package
+    // A dependency selection keeps Quasar's staging as the next base. A new preparation, a package
     // selection or an activation end it.
     [Fact]
     public async Task StagedRevisionOutlivesOnlyADependencySelection()

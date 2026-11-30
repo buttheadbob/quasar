@@ -12,8 +12,7 @@ using Xunit;
 namespace Quasar.Tests.Ui;
 
 /// <summary>
-/// Regression tests for the kit navigation, layout and dialog findings of review round C1 (part-C1-code.md,
-/// part-C2-code.md, part-SB-security.md and part-E2a-code.md F1), fixed by agent FXC.
+/// Regression tests for the kit navigation, layout and dialog controls.
 /// </summary>
 public sealed class QuasarC1FixNavigationTests
 {
@@ -33,7 +32,7 @@ public sealed class QuasarC1FixNavigationTests
 
     private static QuasarTabItem Tab(string id) => new(id, id.ToUpperInvariant(), b => b.AddContent(0, id + " content"));
 
-    // ---- C1 finding 1: a disclosure nested in an accordion member ----
+    // ---- A disclosure nested in an accordion member ----
 
     private sealed class NestedAccordionHost : ComponentBase
     {
@@ -85,14 +84,14 @@ public sealed class QuasarC1FixNavigationTests
         using var context = Loose();
         using var cut = context.Render<NestedAccordionHost>();
 
-        cut.Find("details.outer-a > summary").Click();
-        cut.Find("details.inner-a1 > summary").Click();
+        cut.Find("details.outer-a > summary").TriggerEvent("onquasardisclosuretoggle", EventArgs.Empty);
+        cut.Find("details.inner-a1 > summary").TriggerEvent("onquasardisclosuretoggle", EventArgs.Empty);
 
         Assert.True(cut.Find("details.outer-a").HasAttribute("open"));
         Assert.True(cut.Find("details.inner-a1").HasAttribute("open"));
 
         // The top-level members still close each other.
-        cut.Find("details.outer-b > summary").Click();
+        cut.Find("details.outer-b > summary").TriggerEvent("onquasardisclosuretoggle", EventArgs.Empty);
         Assert.False(cut.Find("details.outer-a").HasAttribute("open"));
         Assert.True(cut.Find("details.outer-b").HasAttribute("open"));
     }
@@ -103,16 +102,16 @@ public sealed class QuasarC1FixNavigationTests
         using var context = Loose();
         using var cut = context.Render<NestedAccordionHost>();
 
-        cut.Find("details.outer-a > summary").Click();
-        cut.Find("details.nested-x > summary").Click();
-        cut.Find("details.nested-y > summary").Click();
+        cut.Find("details.outer-a > summary").TriggerEvent("onquasardisclosuretoggle", EventArgs.Empty);
+        cut.Find("details.nested-x > summary").TriggerEvent("onquasardisclosuretoggle", EventArgs.Empty);
+        cut.Find("details.nested-y > summary").TriggerEvent("onquasardisclosuretoggle", EventArgs.Empty);
 
         Assert.False(cut.Find("details.nested-x").HasAttribute("open"));
         Assert.True(cut.Find("details.nested-y").HasAttribute("open"));
         Assert.True(cut.Find("details.outer-a").HasAttribute("open"));
     }
 
-    // ---- C1 findings 3 and 6: autoplay after Play while focus is inside a slide ----
+    // ---- Autoplay after Play while focus is inside a slide ----
 
     private static readonly string[] Slides = ["one", "two", "three"];
 
@@ -175,14 +174,14 @@ public sealed class QuasarC1FixNavigationTests
         Assert.Equal("two", Visible());
     }
 
-    // ---- C1 finding 5: the hidden-levels expander after the trail changes ----
+    // ---- The hidden-levels expander after the trail changes ----
 
     // The key the breadcrumbs give the expander's details element: a new key makes Blazor draw a new element, which starts
     // closed. The browser's open state is not in the render tree, so the key is what decides whether it survives.
     private static object? ExpanderKey(QuasarBreadcrumbs breadcrumbs)
     {
         using var builder = new RenderTreeBuilder();
-        typeof(ComponentBase).GetMethod("BuildRenderTree", BindingFlags.Instance | BindingFlags.NonPublic)!
+        TestMembers.Method(typeof(ComponentBase), "BuildRenderTree", BindingFlags.Instance | BindingFlags.NonPublic)
             .Invoke(breadcrumbs, [builder]);
         var frames = builder.GetFrames();
         for (var index = 0; index < frames.Count; index++)
@@ -220,7 +219,7 @@ public sealed class QuasarC1FixNavigationTests
         Assert.NotEqual(first, second);
     }
 
-    // ---- C2 F1: an ActiveTab that cannot be applied yet, and the fallback the page is not told about ----
+    // ---- An ActiveTab that cannot be applied yet, and the fallback the page is not told about ----
 
     [Fact]
     public void AnActiveTabGivenBeforeTheTabsLoadIsShownWhenTheyArrive()
@@ -305,7 +304,7 @@ public sealed class QuasarC1FixNavigationTests
         Assert.Contains("c content", cut.Find("[role=tabpanel]").TextContent, StringComparison.Ordinal);
     }
 
-    // ---- C2 F2: focus after a close waits for the tab to go ----
+    // ---- Focus after a close waits for the tab to go ----
 
     // OnClose asks first (the docs' pattern) and removes the tab only when the answer is yes.
     private sealed class AskingCloseHost : ComponentBase
@@ -366,11 +365,16 @@ public sealed class QuasarC1FixNavigationTests
 
         // A later render must not use up the forgotten close.
         cut.Render();
-        await QuasarFieldClock.SettleAsync(cut);
+        await QuasarFieldClock.DrainAsync(cut);
         Assert.Equal(0, FocusCalls(context));
+
+        // Control: a key that moves focus reaches the same counter through the same drain.
+        await cut.Find("[role=tablist]").KeyDownAsync(new KeyboardEventArgs { Key = "ArrowRight" });
+        await QuasarFieldClock.DrainAsync(cut);
+        Assert.True(FocusCalls(context) > 0);
     }
 
-    // ---- C2 F3 / SB-S2: the list box filter waits on the app's clock ----
+    // ---- The list box filter waits on the app's clock ----
 
     [Fact]
     public async Task TheListboxFilterWaitsOnTheAppsClock()
@@ -395,7 +399,7 @@ public sealed class QuasarC1FixNavigationTests
         await cut.WaitForAssertionAsync(() => Assert.Empty(cut.FindAll("[role=option]")));
     }
 
-    // ---- C2 F4: an ActiveIndex below -1 ----
+    // ---- An ActiveIndex below -1 ----
 
     [Fact]
     public void AStepperWithAnIndexBelowMinusOneRendersAndNextGoesToTheFirstStep()
@@ -412,7 +416,7 @@ public sealed class QuasarC1FixNavigationTests
         Assert.Equal([0], moves);
     }
 
-    // ---- E2a F1 (product side): the menu item's own click guard ----
+    // ---- The menu item's own click guard ----
 
     [Fact]
     public async Task AMenuItemsOwnHandlerRaisesNothingWhileDisabledOrInADisabledSubmenu()
@@ -446,7 +450,7 @@ public sealed class QuasarC1FixNavigationTests
         Assert.Equal(1, clicks);
     }
 
-    // ---- C2 F5 and F6: the tree view ----
+    // ---- The tree view ----
 
     public readonly record struct StructNode(string Id, StructNode[]? Kids);
 

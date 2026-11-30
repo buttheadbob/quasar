@@ -12,9 +12,7 @@ using Xunit;
 namespace Quasar.Tests.Ui;
 
 /// <summary>
-/// Regression tests for the kit forms, controls, feedback, navigation, layout and dialog findings of review round C2
-/// (part-R1-code.md, part-R3-code.md, part-SX-security.md, part-SX1-security.md, part-SX3-security.md, part-SY-security.md F1)
-/// and the two public API decisions of FIX-BRIEF-C2.md, fixed by agent GXP.
+/// Regression tests for the kit forms, controls, feedback, navigation, layout and dialog controls.
 /// </summary>
 public sealed class QuasarC2FixGXPTests
 {
@@ -28,7 +26,7 @@ public sealed class QuasarC2FixGXPTests
     private static Dictionary<string, object> Attributes(params (string Name, object Value)[] items) =>
         items.ToDictionary(item => item.Name, item => item.Value, StringComparer.Ordinal);
 
-    // ---- R1 F1: the calendar writes its title and day names with a Gregorian calendar ----
+    // ---- The calendar writes its title and day names with a Gregorian calendar ----
 
     private static void UnderCulture(string name, Action action)
     {
@@ -58,9 +56,20 @@ public sealed class QuasarC2FixGXPTests
             var title = cut.Find(".quasar-calendar-title").TextContent;
             Assert.Contains("2026", title, StringComparison.Ordinal);
             Assert.DoesNotContain(otherCalendarYear, title, StringComparison.Ordinal);
-            Assert.DoesNotContain(otherCalendarYear, cut.Find(".quasar-calendar-grid").GetAttribute("aria-label"), StringComparison.Ordinal);
-            foreach (var day in cut.FindAll(".quasar-calendar-day"))
-                Assert.DoesNotContain(otherCalendarYear, day.GetAttribute("aria-label"), StringComparison.Ordinal);
+            var gridLabel = cut.Find(".quasar-calendar-grid").GetAttribute("aria-label");
+            Assert.NotNull(gridLabel);
+            Assert.Contains("2026", gridLabel, StringComparison.Ordinal);
+            Assert.DoesNotContain(otherCalendarYear, gridLabel, StringComparison.Ordinal);
+
+            var days = cut.FindAll(".quasar-calendar-day");
+            Assert.NotEmpty(days);
+            foreach (var day in days)
+            {
+                var label = day.GetAttribute("aria-label");
+                Assert.NotNull(label);
+                Assert.Contains("2026", label, StringComparison.Ordinal);
+                Assert.DoesNotContain(otherCalendarYear, label, StringComparison.Ordinal);
+            }
         });
     }
 
@@ -76,7 +85,7 @@ public sealed class QuasarC2FixGXPTests
         });
     }
 
-    // ---- R1 F2: a combobox of a non-nullable value type cannot be emptied ----
+    // ---- A combobox of a non-nullable value type cannot be emptied ----
 
     private static async Task ClearThroughThePauseAsync<T>(IRenderedComponent<T> cut, FakeTimeProvider time)
         where T : IComponent
@@ -129,7 +138,7 @@ public sealed class QuasarC2FixGXPTests
         await cut.WaitForAssertionAsync(() => Assert.Equal([(int?)null], raised));
     }
 
-    // ---- R1 F3: the colour picker shows the real colour, with its opacity, when alpha is off ----
+    // ---- The colour picker shows the real colour, with its opacity, when alpha is off ----
 
     [Fact]
     public void ThePickerShowsAColourWithOpacityAsItIsWhenAlphaIsOff()
@@ -151,7 +160,7 @@ public sealed class QuasarC2FixGXPTests
     }
 
     [Fact]
-    public async Task AColourTheUserTypesWithoutAlphaIsOpaque()
+    public async Task AColourTypedIntoAPickerWithAlphaOffIsOpaque()
     {
         QuasarColor? raised = null;
         await using var context = Loose();
@@ -164,7 +173,7 @@ public sealed class QuasarC2FixGXPTests
         Assert.Equal(QuasarColor.Parse("#00ff00"), raised);
     }
 
-    // ---- Decision 1 / R3-1: the tree's CheckedKeys binds ----
+    // ---- The tree's CheckedKeys binds ----
 
     private static readonly string[] ExpandedA = ["a"];
 
@@ -218,7 +227,7 @@ public sealed class QuasarC2FixGXPTests
         Assert.True(cut.FindAll(".quasar-tree-check")[1].HasAttribute("checked"));
     }
 
-    // ---- R3-2: a child the tree does not draw does not count for the keys ----
+    // ---- A child the tree does not draw does not count for the keys ----
 
     [Fact]
     public async Task ARightArrowOnAnItemWhoseOnlyChildIsItsParentDoesNotRaiseOnExpand()
@@ -245,12 +254,13 @@ public sealed class QuasarC2FixGXPTests
 
         var tree = cut.Find("ul.quasar-tree");
         await tree.KeyDownAsync(new KeyboardEventArgs { Key = "ArrowDown" });
+        Assert.Equal("b", cut.Find("li[role=treeitem][tabindex='0']").TextContent.Trim());
         await tree.KeyDownAsync(new KeyboardEventArgs { Key = "ArrowRight" });
 
         Assert.Empty(expanded);
     }
 
-    // ---- Decision 2 / R1 F4: extra attributes everywhere ----
+    // ---- Extra attributes everywhere ----
 
     [Fact]
     public void AChipDrawsExtraAttributesOnItsRootAndKeepsItsClass()
@@ -414,7 +424,7 @@ public sealed class QuasarC2FixGXPTests
         Assert.Contains("quasar-date-range", set.ClassList, StringComparer.Ordinal);
     }
 
-    // ---- SX-1, SX3-1, SY F1: a link's address, target and rel ----
+    // ---- A link's address, target and rel ----
 
     [Fact]
     public void AnAddressPassedAsAnExtraAttributeNeverReplacesTheCheckedHrefOfAButtonOrAListItem()
@@ -480,7 +490,7 @@ public sealed class QuasarC2FixGXPTests
         Assert.Equal("noopener noreferrer", parameter.Find("a").GetAttribute("rel"));
     }
 
-    // ---- R3-3: attributes are compared by content ----
+    // ---- Attributes are compared by content ----
 
     [Fact]
     public void AttributesAreSameWhenTheirContentIsSame()
@@ -508,7 +518,7 @@ public sealed class QuasarC2FixGXPTests
         Assert.Contains("color:blue", cut.Find(".quasar-grid").GetAttribute("style"), StringComparison.Ordinal);
     }
 
-    // ---- SX3-2: the listbox filter is limited like the tables' ----
+    // ---- The listbox filter is limited like the tables' ----
 
     [Fact]
     public async Task TheListboxFilterIsLimitedToTwoHundredCharacters()
@@ -532,7 +542,7 @@ public sealed class QuasarC2FixGXPTests
         await cut.WaitForAssertionAsync(() => Assert.Equal(200, cut.Find("input[type=search]").GetAttribute("value")!.Length));
     }
 
-    // ---- R3-4: the dialog docs no longer tell migration history ----
+    // ---- The dialog docs no longer tell migration history ----
 
     [Fact]
     public void TheDialogSourceDocsDoNotMentionTheOldLibrary()

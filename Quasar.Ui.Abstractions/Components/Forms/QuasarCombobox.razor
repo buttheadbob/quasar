@@ -126,28 +126,19 @@
     /// <inheritdoc />
     protected override void OnParametersSet()
     {
-        _options = Items as IReadOnlyList<QuasarOption<T>> ?? Items?.ToList() ?? [];
+        // The options the combobox reads from: a list the page gave is copied when its content changed, so a lookup built from
+        // the options it compared stays valid and a steady render (a parent that draws itself again) builds nothing.
+        IReadOnlyList<QuasarOption<T>> next;
+        if (Items is IReadOnlyList<QuasarOption<T>> list)
+            next = SameOptions(list, _options) ? _options : new List<QuasarOption<T>>(list);
+        else
+            next = Items is null ? [] : CopyOf(Items, _options);
 
-        // Looked up by text once per parameter set, so drawing the list does not scan every option for each suggestion.
-        var byText = new Dictionary<string, QuasarOption<T>>(_options.Count, StringComparer.Ordinal);
-        var disabled = new HashSet<string>(StringComparer.Ordinal);
-        var duplicate = false;
-        foreach (var option in _options)
-        {
-            duplicate |= !byText.TryAdd(option.Text, option);
-            if (option.Disabled)
-                disabled.Add(option.Text);
-        }
+        var changed = !ReferenceEquals(next, _options);
+        _options = next;
+        if (changed)
+            BuildLookup();
 
-        // The user picks an option by its text, so a second option with the same text can never be reached.
-        if (duplicate)
-        {
-            Warnings.Once("duplicate-text",
-                $"Quasar {Warnings.Category}: two options have the same Text, so the second can never be chosen. Give every option its own Text.");
-        }
-
-        _byText = byText;
-        _disabledTexts = disabled;
         _modelField = ReadModelField();
         _currentOption = _options.FirstOrDefault(option => EqualityComparer<T?>.Default.Equals(option.Value, Value));
 
@@ -163,6 +154,91 @@
         }
     }
 
+    // The option lookups, built once per list of options: a saved lookup stays valid while the options hold what it was built
+    // from, so a parent render builds nothing.
+    private void BuildLookup()
+    {
+        var byText = new Dictionary<string, QuasarOption<T>>(_options.Count, StringComparer.Ordinal);
+        var disabled = new HashSet<string>(StringComparer.Ordinal);
+        var duplicate = false;
+        var missingText = false;
+        foreach (var option in _options)
+        {
+            // A Text the page left null is drawn as an empty text, as the other option lists draw it, instead of throwing while
+            // setting the parameters: a throw while drawing would end a Blazor Server user's circuit.
+            missingText |= option.Text is null;
+            var text = option.Text ?? string.Empty;
+            duplicate |= !byText.TryAdd(text, option);
+            if (option.Disabled)
+                disabled.Add(text);
+        }
+
+        if (missingText)
+        {
+            Warnings.Once("missing-text",
+                $"Quasar {Warnings.Category}: an option has no Text, so it is drawn with an empty text and cannot be chosen by its text. Give every option a Text.");
+        }
+
+        // The user picks an option by its text, so a second option with the same text can never be reached.
+        if (duplicate)
+        {
+            Warnings.Once("duplicate-text",
+                $"Quasar {Warnings.Category}: two options have the same Text, so the second can never be chosen. Give every option its own Text.");
+        }
+
+        _byText = byText;
+        _disabledTexts = disabled;
+    }
+
+    // True when the list holds the options the combobox built from it: a list changed in place is noticed by its content.
+    private static bool SameOptions(IReadOnlyList<QuasarOption<T>> list, IReadOnlyList<QuasarOption<T>> built)
+    {
+        if (ReferenceEquals(list, built))
+            return true;
+
+        if (list.Count != built.Count)
+            return false;
+
+        for (var index = 0; index < list.Count; index++)
+        {
+            if (!EqualityComparer<QuasarOption<T>>.Default.Equals(list[index], built[index]))
+                return false;
+        }
+
+        return true;
+    }
+
+    // The options of a sequence, enumerated once. The list already kept is returned when the sequence holds the same options, so a
+    // steady render makes no copy; otherwise a new list is made.
+    private static IReadOnlyList<QuasarOption<T>> CopyOf(IEnumerable<QuasarOption<T>> items, IReadOnlyList<QuasarOption<T>>? kept)
+    {
+        List<QuasarOption<T>>? fresh = null;
+        var at = 0;
+        foreach (var option in items)
+        {
+            if (fresh is null)
+            {
+                if (kept is not null && at < kept.Count && EqualityComparer<QuasarOption<T>>.Default.Equals(kept[at], option))
+                {
+                    at++;
+                    continue;
+                }
+
+                fresh = new List<QuasarOption<T>>(at + 1);
+                for (var before = 0; before < at; before++)
+                    fresh.Add(kept![before]);
+            }
+
+            fresh.Add(option);
+            at++;
+        }
+
+        if (fresh is null)
+            return kept is not null && kept.Count == at ? kept : kept?.Take(at).ToList() ?? [];
+
+        return fresh;
+    }
+
     // The inner field is a text field; it is told which model property the combobox stands for after each draw (the reference
     // to it exists only then), and does nothing when it is already told.
     /// <inheritdoc />
@@ -173,8 +249,10 @@
         if (ValueExpression is not { } expression)
             return null;
 
-        // The usual shapes are read without compiling; the framework decides the rest.
-        if (QuasarFieldExpression.TryRead(expression, out var model, out var name) && model is not null && name is not null)
+        // The usual shapes are read without compiling; the framework decides the rest, including a model that is a struct,
+        // which it refuses and which is then reported below.
+        if (QuasarFieldExpression.TryRead(expression, out var model, out var name) && model is not null && name is not null
+            && !model.GetType().IsValueType)
         {
             return _modelField is { } known && ReferenceEquals(known.Model, model) && known.FieldName == name
                 ? known
@@ -197,8 +275,8 @@
     private Task<IEnumerable<string>> SearchAsync(string text, CancellationToken token)
     {
         IEnumerable<string> found = _options
-            .Where(option => text.Length == 0 || option.Text.Contains(text, StringComparison.CurrentCultureIgnoreCase))
-            .Select(option => option.Text);
+            .Where(option => text.Length == 0 || (option.Text ?? string.Empty).Contains(text, StringComparison.CurrentCultureIgnoreCase))
+            .Select(option => option.Text ?? string.Empty);
         return Task.FromResult(found);
     }
 

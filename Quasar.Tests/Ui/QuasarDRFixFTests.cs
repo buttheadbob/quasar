@@ -10,9 +10,6 @@ namespace Quasar.Tests.Ui;
 
 public sealed class QuasarDRFixFTests
 {
-    private static Dictionary<string, object> Extras(params (string Name, object Value)[] pairs) =>
-        pairs.ToDictionary(pair => pair.Name, pair => pair.Value, StringComparer.Ordinal);
-
     [Fact]
     public void IconDrawsExtraAttributesAndKeepsItsOwn()
     {
@@ -64,7 +61,8 @@ public sealed class QuasarDRFixFTests
     public void CopyThatThrowsIsAFailedCopyAndNotACrash()
     {
         using var context = new QuasarBunitContext();
-        context.JSInterop.Setup<bool>("quasarUi.copyText", "/srv/one").SetException(new JSException("missing"));
+        using var copyCall = context.JSInterop.Setup<bool>("quasarUi.copyText", "/srv/one");
+        copyCall.SetException(new JSException("missing"));
         var toasts = (QuasarToastService)context.Services.GetRequiredService<IQuasarToastService>();
         using var cut = context.Render<QuasarCopyablePath>(p => p.Add(x => x.Value, "/srv/one"));
 
@@ -82,7 +80,8 @@ public sealed class QuasarDRFixFTests
     public void CopyResultIsAlsoWrittenInsideTheControlForAModalDialog()
     {
         using var context = new QuasarBunitContext();
-        context.JSInterop.Setup<bool>("quasarUi.copyText", "/srv/one").SetResult(true);
+        using var copyCall = context.JSInterop.Setup<bool>("quasarUi.copyText", "/srv/one");
+        copyCall.SetResult(true);
         using var cut = context.Render<QuasarCopyablePath>(p => p.Add(x => x.Value, "/srv/one"));
         Assert.Equal(string.Empty, cut.Find("[role=status]").TextContent);
 

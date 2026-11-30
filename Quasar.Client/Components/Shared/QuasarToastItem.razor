@@ -1,10 +1,12 @@
 @namespace Quasar.Components.Shared
 @using Microsoft.AspNetCore.Components.Web
 @using Microsoft.Extensions.Logging
+@using Microsoft.JSInterop
 @using Quasar.Client.Ui.Toasts
 @using Quasar.Ui
 @inject QuasarToastService Toasts
 @inject ILogger<QuasarToastItem> Logger
+@inject IJSRuntime JS
 
 @*
     One native toast.
@@ -22,14 +24,14 @@
       - pointerenter (mouse and pen) and focusin pause the dismiss timer;
         pointerleave and focusout resume it with the remaining time. This lets a
         user read a long message or reach the action button without racing the
-        timer. A touch pointer never pauses: its leave event arrives only when
-        the user touches elsewhere, so the toast would stay forever.
+        timer. A touch pointer never pauses: touch has no hover, and the
+        browser sends the leave event right after the finger lifts, so a tap would pause the timer and resume it at once.
 
     Styling:
       - quasar-toast and quasar-toast-<severity> are public classes.
       - Caller Class and Style are appended so plugin CSS can override tokens.
 *@
-<div class="quasar-toast quasar-toast-@SeverityClass @Toast.Options.Class"
+<div @ref="_element" class="quasar-toast quasar-toast-@SeverityClassOf(Toast.Severity) @Toast.Options.Class"
      style="order:@Order;@Toast.Options.Style"
      role="@Role"
      aria-atomic="true"
@@ -55,7 +57,7 @@
     </div>
     @if (Toast.Options.Closable)
     {
-        <QuasarIconButton Label="Dismiss notification" Icon="@QuasarIcons.Close" OnClick="Dismiss" Class="quasar-toast-close" />
+        <QuasarIconButton Label="Dismiss notification" Icon="@QuasarIcons.Close" OnClick="DismissAsync" Class="quasar-toast-close" />
     }
 </div>
 
@@ -70,6 +72,7 @@
     private bool _focusInside;
     private bool _actionRunning;
     private bool _textReady;
+    private ElementReference _element;
 
     /// <summary>After the first render, which drew the live region empty, adds the text and renders again.</summary>
     protected override void OnAfterRender(bool firstRender)
@@ -88,7 +91,14 @@
     private string Role => Toast.Severity is QuasarSeverity.Warning or QuasarSeverity.Error ? "alert" : "status";
 
     /// <summary>CSS suffix used for the severity accent color.</summary>
-    private string SeverityClass => Toast.Severity.ToString().ToLowerInvariant();
+    private static string SeverityClassOf(QuasarSeverity severity) => severity switch
+    {
+        QuasarSeverity.Info => "info",
+        QuasarSeverity.Success => "success",
+        QuasarSeverity.Warning => "warning",
+        QuasarSeverity.Error => "error",
+        _ => "normal",
+    };
 
     /// <summary>Per-toast icon override, otherwise the severity default.</summary>
     private string Icon => Toast.Options.Icon ?? QuasarToastIcons.For(Toast.Severity);
@@ -120,7 +130,7 @@
         _ => null,
     };
 
-    /// <summary>A touch pointer is ignored: its leave event arrives only when the user touches elsewhere.</summary>
+    /// <summary>A touch pointer is ignored: touch has no hover, so pausing the timer for it makes no sense.</summary>
     private void PointerEntered(PointerEventArgs args)
     {
         if (args.PointerType == "touch")
@@ -161,8 +171,32 @@
             Toasts.Resume(Toast.Id);
     }
 
-    /// <summary>Removes the toast immediately.</summary>
-    private void Dismiss() => Toasts.Remove(Toast.Id);
+    /// <summary>Removes the toast immediately, giving focus back to the element that had it when the toast appeared.</summary>
+    private async Task DismissAsync()
+    {
+        await RestoreOpenerAsync();
+        Toasts.Remove(Toast.Id);
+    }
+
+    /// <summary>
+    /// Gives focus back to the element that had it when the toast was drawn, for a toast that holds focus: removing the
+    /// focused element would otherwise leave focus on the page body. A toast that never took focus leaves the page's focus
+    /// alone; the script falls back to the body when the opener is gone or can no longer take focus.
+    /// </summary>
+    private async Task RestoreOpenerAsync()
+    {
+        if (!_focusInside)
+            return;
+
+        try
+        {
+            await JS.InvokeVoidAsync("quasarUi.toastRestoreFocus", _element);
+        }
+        catch (Exception error) when (error is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+            // A page without the script, or a tab that is closing: the toast still goes.
+        }
+    }
 
     /// <summary>
     /// Removes the toast, then runs the optional action. A toast that is already gone (dismissed, expired, or actioned
@@ -173,6 +207,9 @@
     {
         if (_actionRunning)
             return;
+
+        // Give the opener its focus back before the action runs, and before the toast leaves the page.
+        await RestoreOpenerAsync();
 
         // Claiming the toast first makes the action run at most once, and never for a toast the user no longer sees.
         if (!Toasts.Remove(Toast.Id))

@@ -23,7 +23,7 @@ internal static class QuasarSourceText
     /// for pins that read a stylesheet or project file line by line.
     /// </summary>
     public static string Stripped(string text) =>
-        WithoutComments(Regex.Replace(text.ReplaceLineEndings("\n"), @"<!--.*?-->", string.Empty, RegexOptions.Singleline, RegexTimeout));
+        WithoutComments(Regex.Replace(text.ReplaceLineEndings("\n"), "<!--.*?-->", string.Empty, RegexOptions.Singleline, RegexTimeout));
 
     /// <summary>
     /// Removes <c>/* */</c> blocks and <c>//</c> comments in one pass that knows about strings (single, double and template
@@ -40,7 +40,8 @@ internal static class QuasarSourceText
         var braces = new Stack<int>();
         var depth = 0;
         var inTemplate = false;
-        for (var i = 0; i < lf.Length; i++)
+        var i = -1;
+        while (++i < lf.Length)
         {
             var c = lf[i];
             if (inTemplate)
@@ -94,9 +95,18 @@ internal static class QuasarSourceText
                     break;
                 case '/' when i + 1 < lf.Length && lf[i + 1] == '*':
                     var close = lf.IndexOf("*/", i + 2, StringComparison.Ordinal);
-                    i = close < 0 ? lf.Length : close + 1;
+                    var end = close < 0 ? lf.Length : close + 1;
+
+                    // The line breaks inside the comment stay, so a line number counted in the result is the line of the source.
+                    for (var inside = i + 2; inside < end; inside++)
+                    {
+                        if (lf[inside] == '\n')
+                            result.Append('\n');
+                    }
+
+                    i = end;
                     break;
-                case '/' when i + 1 < lf.Length && lf[i + 1] == '/' && !AfterColon(result):
+                case '/' when i + 1 < lf.Length && lf[i + 1] == '/' && !AfterColon(result) && !InUrl(result):
                     while (i + 1 < lf.Length && lf[i + 1] != '\n')
                         i++;
                     break;
@@ -117,7 +127,8 @@ internal static class QuasarSourceText
     private static int CopyQuoted(string text, int start, char quote, StringBuilder result)
     {
         result.Append(quote);
-        for (var i = start + 1; i < text.Length; i++)
+        var i = start;
+        while (++i < text.Length)
         {
             var c = text[i];
             if (c == '\n')
@@ -139,7 +150,8 @@ internal static class QuasarSourceText
     {
         result.Append('/');
         var inClass = false;
-        for (var i = start + 1; i < text.Length; i++)
+        var i = start;
+        while (++i < text.Length)
         {
             var c = text[i];
             if (c == '\n')
@@ -161,6 +173,27 @@ internal static class QuasarSourceText
 
     private static bool AfterColon(StringBuilder result) => result.Length > 0 && result[^1] == ':';
 
+    // True inside an unclosed url( ... ) of a stylesheet, where // is part of the address and not a comment.
+    private static bool InUrl(StringBuilder result)
+    {
+        var start = result.Length - 1;
+        while (start >= 0 && result[start] is not (')' or '\n' or ';' or '{' or '}'))
+            start--;
+
+        for (var i = start + 1; i + 3 < result.Length; i++)
+        {
+            if (char.ToLowerInvariant(result[i]) == 'u' && char.ToLowerInvariant(result[i + 1]) == 'r'
+                && char.ToLowerInvariant(result[i + 2]) == 'l' && result[i + 3] == '(')
+                return true;
+        }
+
+        return false;
+    }
+
+    // Words after which a slash starts a pattern and is not a division.
+    private static readonly HashSet<string> KeywordsBeforeAPattern =
+        new(StringComparer.Ordinal) { "return", "typeof", "case", "in", "of", "delete", "void", "throw", "new", "else", "do", "yield", "await" };
+
     // A slash starts a pattern (not a division) after an operator, an opening bracket, a separator, or the start of the text.
     private static bool StartsPattern(StringBuilder result)
     {
@@ -168,7 +201,14 @@ internal static class QuasarSourceText
         while (i >= 0 && (result[i] == ' ' || result[i] == '\t'))
             i--;
 
-        return i < 0 || "(,=:[!&|?{};\n".Contains(result[i], StringComparison.Ordinal);
+        if (i < 0 || "(,=:[!&|?{};\n".Contains(result[i], StringComparison.Ordinal))
+            return true;
+
+        var wordEnd = i;
+        while (i >= 0 && (char.IsAsciiLetter(result[i]) || result[i] == '_' || result[i] == '$'))
+            i--;
+
+        return wordEnd > i && KeywordsBeforeAPattern.Contains(result.ToString(i + 1, wordEnd - i));
     }
 
     /// <summary>The full path of a file under the repository root (the folder that holds Quasar.sln).</summary>

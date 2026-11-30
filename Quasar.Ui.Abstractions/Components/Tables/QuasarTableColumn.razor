@@ -16,9 +16,9 @@
     private QuasarWarnings Warnings => _warnings ??= new QuasarWarnings(QuasarServices, GetType());
     // The heading is a fragment so a table whose columns own their cells can place it where the user
     // moved the column to. Otherwise the column draws it here, in the order of the markup.
-    private RenderFragment HeaderCell => @<th @attributes="HeadingExtras" @key="_info" id="@(Table?.CanReorder == true ? _info.Id : null)" tabindex="@(Table?.CanReorder == true ? "-1" : null)"
+    private RenderFragment HeaderCell => @<th @attributes="HeadingAttributes" @key="_info" id="@(Table?.CanReorder == true ? _info.Id : null)" tabindex="@HeadingTabIndex"
                                               scope="@(Table?.Sideways == true ? "row" : "col")" class="quasar-table-heading @AlignClass @ExtraClass" aria-sort="@AriaSort" data-sort-rank="@SortRank"
-                                              hidden="@(Table?.IsHidden(_info.ViewName) == true)" data-quasar-mirror-keys="@(Table?.CanReorder == true && !Table.Sideways ? "true" : null)" data-quasar-move-keys="@(Table?.CanReorder == true ? "true" : null)" data-quasar-reorder-item="@(Table?.CanReorder == true ? string.Empty : null)" @onkeydown="HeaderKeyHandler"
+                                              hidden="@(Table?.IsHidden(_info.ViewName) == true)" data-quasar-mirror-keys="@(Table?.CanReorder == true && !Table.Sideways ? "true" : null)" data-quasar-move-keys="@(Table?.CanReorder == true ? "true" : null)" data-quasar-reorder-item="@(Table?.CanReorder == true ? string.Empty : null)"
                                               @ondragover:preventDefault="@(Table?.CanReorder == true)" @ondrop="DropHandler">
     @if (Table?.CanReorder == true)
     {
@@ -77,25 +77,31 @@
     }
 </th>;
 
-    // An empty callback registers no event, so a heading listens for keys only when it can be moved.
-    private EventCallback<KeyboardEventArgs> HeaderKeyHandler => Table?.CanReorder == true
-        ? EventCallback.Factory.Create<KeyboardEventArgs>(this, args => MoveByKey(args))
-        : default;
+    // The two directions along the axis the headings run on: left and right for columns, up and down for the rows of a
+    // sideways table. The page script raises the event for the arrow it saw, and each callback is made once.
+    private EventCallback? _moveBackwardHandler;
+    private EventCallback? _moveForwardHandler;
 
-    // Alt and the arrow along the axis the headings run on: left and right for columns, up and down for the rows of a sideways table.
-    private Task MoveByKey(KeyboardEventArgs args)
-    {
-        if (!args.AltKey || Table is null)
-            return Task.CompletedTask;
+    private EventCallback MoveBackwardHandler => _moveBackwardHandler ??= EventCallback.Factory.Create(this, () => MoveColumn(-1));
 
-        // The table knows the column by its view name, which tells apart columns of the same title in different groups.
-        if (Table.Sideways)
-            return args.Key is "ArrowUp" or "ArrowDown" ? Table.MoveColumnCoreAsync(_info.ViewName, args.Key == "ArrowUp" ? -1 : 1, fromMenu: false) : Task.CompletedTask;
+    private EventCallback MoveForwardHandler => _moveForwardHandler ??= EventCallback.Factory.Create(this, () => MoveColumn(1));
 
-        return args.Key is "ArrowLeft" or "ArrowRight"
-            ? Table.MoveColumnCoreAsync(_info.ViewName, args.Key == "ArrowLeft" ? -1 : 1, fromMenu: false)
-            : Task.CompletedTask;
-    }
+    // A heading draws a control that takes focus itself with a sort button, a filter box or the resize handle. Without one
+    // the heading itself is the tab stop, or a keyboard user could reach the column and never move it: Alt and the arrow
+    // need focus inside the heading, and a heading that cannot be tabbed to never gets any.
+    private bool DrawsOwnFocusable =>
+        IsSortable
+        || (Table is { FiltersVisible: true } && (Filterable || EffectiveFilterBy is not null))
+        || Table is { Sideways: false, Rich: { Resizable: true } };
+
+    // -1 keeps a heading out of the tab order while one of its controls takes the focus, as before; 0 adds the heading where
+    // it has no control of its own.
+    private string? HeadingTabIndex => Table?.CanReorder == true ? (DrawsOwnFocusable ? "-1" : "0") : null;
+
+    // Moves the column one place earlier (-1) or later (1) along the axis the headings run on.
+    private Task MoveColumn(int step) => Table is null
+        ? Task.CompletedTask
+        : Table.MoveColumnCoreAsync(_info.ViewName, step, fromMenu: false);
 
     // Dragging is only registered for a table that can move columns, so other tables listen for nothing.
     private EventCallback<DragEventArgs> DragStartHandler => Table?.CanReorder == true
@@ -151,7 +157,9 @@
 
     /// <summary>
     /// Stable sort key, passed to <c>LoadData</c> as the sort key. Defaults to the property path of a
-    /// <see cref="Property"/> (for example <c>Owner.Name</c>), otherwise to <see cref="Title"/>. In a table that uses <c>LoadData</c>, setting it makes
+    /// <see cref="Property"/> (for example <c>Owner.Name</c>), otherwise to <see cref="Title"/>; a column in a
+    /// <see cref="QuasarTableColumnGroup"/> with no <see cref="Property"/> defaults to the group's title, then <c>" › "</c>, then its own
+    /// title (for example <c>CPU › Max</c>). In a table that uses <c>LoadData</c>, setting it makes
     /// the column sortable without a <see cref="SortBy"/> selector, unless <see cref="Sortable"/> is false.
     /// </summary>
     [Parameter] public string? SortKey { get; set; }
@@ -240,11 +248,48 @@
 
     private string? ExtraClass => QuasarAttributes.Text(AdditionalAttributes, "class");
 
-    // The names the heading draws itself; an extra with one of them (in any letter case) is not drawn.
-    private static readonly string[] HeadingOwnedNames =
-        ["id", "tabindex", "scope", "class", "aria-sort", "data-sort-rank", "hidden", "data-quasar-mirror-keys", "data-quasar-move-keys"];
+    // The heading's attributes: the caller's extras plus the two move events the page script raises, so a heading that can
+    // move listens for them and a heading that cannot registers nothing. Made again only when one of those changes.
+    private IReadOnlyDictionary<string, object>? _headingAttributes;
+    private IReadOnlyDictionary<string, object>? _headingExtras;
+    private bool _headingAttributesBuilt;
+    private bool _headingCanReorder;
+    private bool _headingVertical;
 
-    private IReadOnlyDictionary<string, object>? HeadingExtras => QuasarAttributes.WithoutNames(AdditionalAttributes, HeadingOwnedNames);
+    private IReadOnlyDictionary<string, object>? HeadingAttributes
+    {
+        get
+        {
+            var extras = QuasarAttributes.WithoutNames(AdditionalAttributes, QuasarTableStatics.HeadingOwnedNames);
+            var canReorder = Table?.CanReorder == true;
+            var vertical = Table?.Sideways == true;
+            if (_headingAttributesBuilt && _headingCanReorder == canReorder && _headingVertical == vertical
+                && QuasarAttributes.Same(_headingExtras, extras))
+                return _headingAttributes;
+
+            _headingAttributesBuilt = true;
+            _headingCanReorder = canReorder;
+            _headingVertical = vertical;
+            _headingExtras = extras;
+            if (!canReorder)
+            {
+                _headingAttributes = extras;
+                return _headingAttributes;
+            }
+
+            var combined = new Dictionary<string, object>((extras?.Count ?? 0) + 2, StringComparer.Ordinal);
+            if (extras is not null)
+            {
+                foreach (var (name, value) in extras)
+                    combined[name] = value;
+            }
+
+            combined[vertical ? "onquasarmovecolumnup" : "onquasarmovecolumnleft"] = MoveBackwardHandler;
+            combined[vertical ? "onquasarmovecolumndown" : "onquasarmovecolumnright"] = MoveForwardHandler;
+            _headingAttributes = combined;
+            return _headingAttributes;
+        }
+    }
 
     /// <summary>Lets the column be hidden from the table's column menu.</summary>
     [Parameter] public bool Hideable { get; set; } = true;

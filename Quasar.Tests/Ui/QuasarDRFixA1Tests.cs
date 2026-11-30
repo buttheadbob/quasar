@@ -10,7 +10,7 @@ using Xunit;
 
 namespace Quasar.Tests.Ui;
 
-/// <summary>Fixes after the second deep review (stage 2), part A1: the form controls.</summary>
+/// <summary>Regression tests for the form controls.</summary>
 public sealed class QuasarDRFixA1Tests
 {
     private sealed class Person
@@ -18,8 +18,6 @@ public sealed class QuasarDRFixA1Tests
         public string Name { get; set; } = string.Empty;
 
         public string Other { get; set; } = string.Empty;
-
-        public Person? Inner { get; set; }
     }
 
     private static BunitContext Loose()
@@ -36,10 +34,10 @@ public sealed class QuasarDRFixA1Tests
         return cut.Find(selector).GetAttribute(attribute);
     }
 
-    private static IEnumerable<QuasarOption<string>> Options(params string[] values) =>
+    private static QuasarOption<string>[] Options(params string[] values) =>
         values.Select(value => new QuasarOption<string>(value, value.ToUpperInvariant())).ToArray();
 
-    // A1-F1, P17C-1: a required field says so on the element that carries the role, because the asterisk is hidden from
+    // A required field says so on the element that carries the role, because the asterisk is hidden from
     // assistive technology.
     [Fact]
     public void ARequiredFieldSaysRequiredOnTheElementThatCarriesTheRole()
@@ -69,7 +67,7 @@ public sealed class QuasarDRFixA1Tests
         Assert.Null(Attr<QuasarRadioGroup<string>>(context, "fieldset", "aria-required", p => p.Add(x => x.Label, "A")));
     }
 
-    // A1-F1: a date or time input, a date range and the multiple-choice button have no role that takes aria-required, so a
+    // A date or time input, a date range and the multiple-choice button have no role that takes aria-required, so a
     // hidden-from-sight word in the label says it.
     [Fact]
     public void AControlWithNoRoleForItSaysRequiredInItsLabel()
@@ -91,7 +89,7 @@ public sealed class QuasarDRFixA1Tests
         Assert.Empty(plain.FindAll("label .quasar-sr-only"));
     }
 
-    // A1-F2: a Format that .NET refuses must not take the page down.
+    // A Format that .NET refuses must not take the page down.
     [Fact]
     public void ARefusedFormatShowsTheGeneralFormatAndIsLoggedOnce()
     {
@@ -109,7 +107,7 @@ public sealed class QuasarDRFixA1Tests
         Assert.Single(capture.Messages, message => message.Contains("Format \"Q\"", StringComparison.Ordinal));
     }
 
-    // A1-F12: a Min or Max that is not a number sets no limit, and the log says so once.
+    // A Min or Max that is not a number sets no limit, and the log says so once.
     [Fact]
     public void AMinOrMaxThatIsNotANumberIsLoggedOnce()
     {
@@ -129,7 +127,7 @@ public sealed class QuasarDRFixA1Tests
         Assert.DoesNotContain(fine.Messages, message => message.Contains("is not a number", StringComparison.Ordinal));
     }
 
-    // P17D2-5: a decimal field takes any value; a whole-number field steps by one.
+    // A decimal field takes any value; a whole-number field steps by one.
     [Fact]
     public void ADecimalFieldDefaultsToStepAnyAndAWholeNumberFieldToOne()
     {
@@ -149,7 +147,7 @@ public sealed class QuasarDRFixA1Tests
         public Person Field = new();
     }
 
-    // A1-F3: the field reads the bound expression without compiling it, and the answer is the framework's.
+    // The field reads the bound expression without compiling it, and the answer is the framework's.
     [Fact]
     public void TheBoundExpressionIsReadWithoutCompilingAndMatchesTheFramework()
     {
@@ -194,7 +192,7 @@ public sealed class QuasarDRFixA1Tests
         Assert.False(QuasarFieldExpression.TryRead(missing, out _, out _));
     }
 
-    // A1-F3: a field still follows the property it is handed when the page hands it another one.
+    // A field still follows the property it is handed when the page hands it another one.
     [Fact]
     public async Task AFieldReconnectsWhenItIsHandedAnotherProperty()
     {
@@ -226,7 +224,7 @@ public sealed class QuasarDRFixA1Tests
         });
     }
 
-    // A1-F4: Down Arrow opens the list of a field that has no suggestions yet (the combobox pattern).
+    // Down Arrow opens the list of a field that has no suggestions yet (the combobox pattern).
     [Fact]
     public async Task DownArrowOpensTheListOfAComboboxBeforeAnythingWasTyped()
     {
@@ -242,7 +240,7 @@ public sealed class QuasarDRFixA1Tests
         Assert.Equal("true", cut.Find("input").GetAttribute("aria-expanded"));
     }
 
-    // A1-F4: a field with a minimum length keeps it, and a textarea keeps Down Arrow for its caret.
+    // A field with a minimum length keeps it, and a textarea keeps Down Arrow for its caret.
     [Fact]
     public async Task DownArrowSearchesOnlyWhenTheFieldCanAndIsASingleLine()
     {
@@ -268,7 +266,7 @@ public sealed class QuasarDRFixA1Tests
         Assert.Equal(1, searches);
     }
 
-    // A1-F14, P17C-11: the multiline field says the suggestion the arrow keys reach.
+    // The multiline field says the suggestion the arrow keys reach.
     [Fact]
     public async Task TheMultilineAutocompleteSaysTheSuggestionTheArrowKeysReach()
     {
@@ -286,7 +284,7 @@ public sealed class QuasarDRFixA1Tests
         Assert.Equal("/say", cut.Find(".quasar-sr-only[role=status]").TextContent);
     }
 
-    // A1-F5, P17-06: a fieldset has no role that takes aria-invalid, so the range does not draw it; the message is still
+    // A fieldset has no role that takes aria-invalid, so the range does not draw it; the message is still
     // linked as its description.
     [Fact]
     public void TheDateRangeFieldsetDoesNotDrawAriaInvalid()
@@ -299,10 +297,10 @@ public sealed class QuasarDRFixA1Tests
         var fieldset = cut.Find("fieldset");
         Assert.Null(fieldset.GetAttribute("aria-invalid"));
         Assert.Contains("-messages", fieldset.GetAttribute("aria-describedby"), StringComparison.Ordinal);
-        Assert.Contains("is-invalid", fieldset.ClassList);
+        Assert.Contains("is-invalid", fieldset.ClassList, StringComparer.Ordinal);
     }
 
-    // A1-F6: the mixed state of a native checkbox is its indeterminate property, not aria-checked.
+    // The mixed state of a native checkbox is its indeterminate property, not aria-checked.
     [Fact]
     public void AMixedCheckboxHasNoAriaCheckedAndSetsItsProperty()
     {
@@ -314,7 +312,7 @@ public sealed class QuasarDRFixA1Tests
             call => call.Identifier == "quasarUi.setIndeterminate" && Equals(call.Arguments[1], true));
     }
 
-    // A1-F7: on every control the kit's own attributes win over an extra attribute of the same name.
+    // On every control the kit's own attributes win over an extra attribute of the same name.
     [Fact]
     public void TheControlsOwnAttributesWinOverAnExtraAttribute()
     {
@@ -403,7 +401,7 @@ public sealed class QuasarDRFixA1Tests
         Assert.Equal("color:red", form.Find("form").GetAttribute("style"));
     }
 
-    // A1-F8: a form inside another form is checked as part of it, so its rule runs once for one press.
+    // A form inside another form is checked as part of it, so its rule runs once for one press.
     [Fact]
     public async Task ANestedFormInAScopeRunsItsRuleOnce()
     {
@@ -440,18 +438,17 @@ public sealed class QuasarDRFixA1Tests
         var forms = cut.FindComponents<QuasarForm>().Select(f => f.Instance).ToArray();
         Assert.Equal(2, scope.Forms.Count);
 
-        Assert.Null(await cut.InvokeAsync(() => scope.ValidateAsync().AsTask()));
+        Assert.Null(await cut.InvokeAsync(async () => await scope.ValidateAsync()));
         Assert.Equal(1, outerRuns);
         Assert.Equal(1, innerRuns);
 
         // The inner form is not valid: the form around it is the one the scope names.
         innerError = true;
-        var firstInvalid = await cut.InvokeAsync(() => scope.ValidateAsync().AsTask());
-        Assert.Same(forms[0], firstInvalid);
+        Assert.Same(forms[0], await cut.InvokeAsync(async () => await scope.ValidateAsync()));
         Assert.Equal(2, innerRuns);
     }
 
-    // A1-F10, P17C-9: a slider with a unit says the unit.
+    // A slider with a unit says the unit.
     [Fact]
     public void ASliderWithAUnitSaysItsValueWithTheUnit()
     {
@@ -462,13 +459,13 @@ public sealed class QuasarDRFixA1Tests
 
         using var range = context.Render<QuasarRangeSlider>(p => p
             .Add(x => x.Value, new QuasarRange(20, 70)).Add(x => x.Unit, "%"));
-        Assert.Equal(["20%", "70%"], range.FindAll("input[type=range]").Select(input => input.GetAttribute("aria-valuetext")).ToArray());
+        Assert.Equal<IEnumerable<string?>>(["20%", "70%"], range.FindAll("input[type=range]").Select(input => input.GetAttribute("aria-valuetext")).ToArray());
 
         using var plain = context.Render<QuasarRangeSlider>(p => p.Add(x => x.Value, new QuasarRange(20, 70)));
         Assert.All(plain.FindAll("input[type=range]"), input => Assert.Null(input.GetAttribute("aria-valuetext")));
     }
 
-    // A1-F10: the script keeps the spoken value in step with the thumb while it moves. No browser runs here, so this pins the code.
+    // The script keeps the spoken value in step with the thumb while it moves. No browser runs here, so this pins the code.
     [Fact]
     public async Task TheScriptKeepsTheSpokenValueInStepWithTheThumb()
     {
@@ -478,7 +475,7 @@ public sealed class QuasarDRFixA1Tests
         Assert.Contains("target.setAttribute('aria-valuetext', target.value + target.dataset.unit)", script, StringComparison.Ordinal);
     }
 
-    // A1-F11: a length or a count outside what the control draws is said in the log, once.
+    // A length or a count outside what the control draws is said in the log, once.
     [Fact]
     public void ALengthOrCountOutsideTheRangeIsLoggedOnce()
     {
@@ -500,7 +497,7 @@ public sealed class QuasarDRFixA1Tests
         Assert.Single(capture.Messages, message => message.Contains("Max 50", StringComparison.Ordinal));
     }
 
-    // A1-F13: two options with the same value (a select) or the same text (a combobox) are said in the log.
+    // Two options with the same value (a select) or the same text (a combobox) are said in the log.
     [Fact]
     public void ADuplicateOptionIsLoggedByTheSelectAndTheCombobox()
     {
@@ -522,25 +519,27 @@ public sealed class QuasarDRFixA1Tests
     {
         public static int Hashes;
 
-        public int Id => id;
+        public int Id { get; } = id;
 
-        public bool Equals(Counted? other) => other is not null && other.Id == id;
+        public bool Equals(Counted? other) => other is not null && other.Id == Id;
 
         public override bool Equals(object? obj) => Equals(obj as Counted);
 
-        public override int GetHashCode()
+        public override int GetHashCode() => CountedHash(Id);
+
+        private static int CountedHash(int id)
         {
             Interlocked.Increment(ref Hashes);
             return id;
         }
     }
 
-    // A1-F15: a list longer than 2,048 options does not rebuild its table of ids on every parameter set.
+    // A list longer than 2,048 options does not rebuild its table of ids on every parameter set.
     [Fact]
     public void ALongSelectListDoesNotRebuildItsIdsOnEveryParameterSet()
     {
         const int count = 3000;
-        var items = Enumerable.Range(0, count).Select(index => new QuasarOption<Counted>(new Counted(index), "Option " + index)).ToArray();
+        var items = Enumerable.Range(0, count).Select(index => new QuasarOption<Counted>(new Counted(index), "Option " + index.ToString(CultureInfo.InvariantCulture))).ToArray();
         using var context = Loose();
         using var cut = context.Render<QuasarSelect<Counted>>(p => p.Add(x => x.Label, "A").Add(x => x.Items, (IEnumerable<QuasarOption<Counted>>)items));
         var before = cut.FindAll("option").Select(option => option.GetAttribute("value")).ToArray();
@@ -550,11 +549,11 @@ public sealed class QuasarDRFixA1Tests
         var hashes = Volatile.Read(ref Counted.Hashes);
 
         // One look-up for each option; a rebuild adds two more for each.
-        Assert.True(hashes <= 2 * count, $"{hashes} hashes for {count} options");
+        Assert.True(hashes <= 2 * count, $"{hashes.ToString(CultureInfo.InvariantCulture)} hashes for {count.ToString(CultureInfo.InvariantCulture)} options");
         Assert.Equal(before, cut.FindAll("option").Select(option => option.GetAttribute("value")).ToArray());
     }
 
-    // A1-F16: DisabledDate is not asked again for a draw that changes nothing about the days.
+    // DisabledDate is not asked again for a draw that changes nothing about the days.
     [Fact]
     public async Task TheCalendarDoesNotAskDisabledDateAgainForEachDraw()
     {
@@ -573,14 +572,14 @@ public sealed class QuasarDRFixA1Tests
         // A key press moves the focus inside the month and draws the calendar again.
         await cut.Find("table").KeyDownAsync(new KeyboardEventArgs { Key = "ArrowRight" });
         Assert.Equal(first, calls);
-        Assert.Contains("is-disabled", cut.Find("button[id$='20260315']").ClassList);
+        Assert.Contains("is-disabled", cut.Find("button[id$='20260315']").ClassList, StringComparer.Ordinal);
 
         // The page sets its parameters again: the answers are asked for again.
         cut.Render(p => p.Add(x => x.Label, "Other"));
         Assert.True(calls >= first + 31);
     }
 
-    // A1-F17: a text the script did not format is put back into the same input, so the focus stays.
+    // A text the script did not format is put back into the same input, so the focus stays.
     [Fact]
     public async Task AMaskedFieldKeepsItsInputWhenTheServerFormatsTheText()
     {
@@ -591,13 +590,13 @@ public sealed class QuasarDRFixA1Tests
         await cut.Find("input").ChangeAsync(new ChangeEventArgs { Value = "123456" });
 
         var formatted = QuasarMask.Apply("(000) 000", "123456");
-        Assert.NotEqual("123456", formatted);
+        Assert.NotEqual("123456", formatted, StringComparer.Ordinal);
         Assert.Contains(context.JSInterop.Invocations,
             call => call.Identifier == "quasarUi.resetInputValue" && Equals(call.Arguments[0], id) && Equals(call.Arguments[1], formatted));
         Assert.Equal(formatted, cut.Find("input").GetAttribute("value"));
     }
 
-    // P17C-10: a read-only rating that holds an error can be reached by the summary's link.
+    // A read-only rating that holds an error can be reached by the summary's link.
     [Fact]
     public async Task AReadOnlyRatingWithAnErrorCarriesItsIdAndCanTakeScriptFocus()
     {
@@ -614,7 +613,7 @@ public sealed class QuasarDRFixA1Tests
         Assert.Null(cut.Find("[role=img]").GetAttribute("aria-invalid"));
     }
 
-    // P17-07: the summary is an alert that is read out in parts, so fixing one field does not read the whole list again.
+    // The summary is an alert that is read out in parts, so fixing one field does not read the whole list again.
     [Fact]
     public async Task TheSummaryIsReadOutInPartsNotWholeEachTimeItChanges()
     {
@@ -645,7 +644,7 @@ public sealed class QuasarDRFixA1Tests
         Assert.Equal("false", cut.Find(".quasar-form-summary").GetAttribute("aria-atomic"));
     }
 
-    // P17C-15: a rule that fails because the user moved on is not a failing rule and is not logged.
+    // A rule that fails because the user moved on is not a failing rule and is not logged.
     [Fact]
     public async Task ARuleThatFailsAfterItWasCancelledIsNotLogged()
     {
@@ -658,7 +657,7 @@ public sealed class QuasarDRFixA1Tests
                 return QuasarValidationResult.Valid;
 
             started.TrySetResult();
-            await gate.Task;
+            await gate.Task.WaitAsync(QuasarTestWait.Gate, TimeProvider.System, CancellationToken.None);
             throw new InvalidOperationException("the request was aborted");
         };
 
@@ -677,7 +676,7 @@ public sealed class QuasarDRFixA1Tests
         Assert.DoesNotContain(capture.Messages, message => message.Contains("validation rule threw", StringComparison.Ordinal));
     }
 
-    // P17C-15: the same failure with nobody cancelling it is a failing rule, and is logged (the control for the test above).
+    // The same failure with nobody cancelling it is a failing rule, and is logged (the control for the test above).
     [Fact]
     public async Task ARuleThatFailsWithoutBeingCancelledIsLogged()
     {
@@ -692,21 +691,21 @@ public sealed class QuasarDRFixA1Tests
         Assert.Contains(capture.Messages, message => message.Contains("validation rule threw", StringComparison.Ordinal));
     }
 
-    // P17C-15: a search that fails because the user typed again is not logged either.
+    // A search that fails because the user typed again is not logged either.
     [Fact]
     public async Task ASearchThatFailsAfterItWasCancelledIsNotLogged()
     {
         using var capture = new QuasarTraceCapture();
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        Task<IEnumerable<string>> search(string text, CancellationToken token) => text == "a"
-            ? Wait()
-            : Task.FromResult<IEnumerable<string>>(["ab"]);
+        async Task<IEnumerable<string>> search(string text, CancellationToken token) => text == "a"
+            ? await Wait()
+            : ["ab"];
 
         async Task<IEnumerable<string>> Wait()
         {
             started.TrySetResult();
-            await gate.Task;
+            await gate.Task.WaitAsync(QuasarTestWait.Gate, TimeProvider.System, CancellationToken.None);
             throw new InvalidOperationException("the request was aborted");
         }
 
@@ -726,7 +725,7 @@ public sealed class QuasarDRFixA1Tests
         Assert.DoesNotContain(capture.Messages, message => message.Contains("its search threw", StringComparison.Ordinal));
     }
 
-    // P17C-16: a field with no Label and no aria-label is said in the log, once.
+    // A field with no Label and no aria-label is said in the log, once.
     [Fact]
     public void AFieldWithNoNameIsLoggedOnce()
     {
@@ -745,7 +744,7 @@ public sealed class QuasarDRFixA1Tests
         Assert.DoesNotContain(named.Messages, message => message.Contains("has no Label", StringComparison.Ordinal));
     }
 
-    // P17C-3: a model message that no field shows stops the submit, and the log says why.
+    // A model message that no field shows stops the submit, and the log says why.
     [Fact]
     public async Task AModelMessageThatNoFieldShowsIsLogged()
     {

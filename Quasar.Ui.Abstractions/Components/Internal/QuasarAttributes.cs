@@ -1,3 +1,5 @@
+using System.Collections;
+
 namespace Quasar.Ui.Components;
 
 /// <summary>Small helpers for the extra attributes a page passes to a control.</summary>
@@ -15,7 +17,7 @@ internal static class QuasarAttributes
         if (current is null || seen is null || current.Count != seen.Count)
             return false;
 
-        foreach (var (name, value) in current)
+        foreach (var (name, value) in new AttributePairs(current))
         {
             if (!seen.TryGetValue(name, out var before) || !Equals(value, before))
                 return false;
@@ -35,7 +37,7 @@ internal static class QuasarAttributes
             return null;
 
         var found = false;
-        foreach (var name in attributes.Keys)
+        foreach (var (name, _) in new AttributePairs(attributes))
         {
             if (string.Equals(name, "href", StringComparison.OrdinalIgnoreCase))
             {
@@ -48,7 +50,7 @@ internal static class QuasarAttributes
             return attributes;
 
         var rest = new Dictionary<string, object>(attributes.Count, StringComparer.Ordinal);
-        foreach (var (name, value) in attributes)
+        foreach (var (name, value) in new AttributePairs(attributes))
         {
             if (!string.Equals(name, "href", StringComparison.OrdinalIgnoreCase))
                 rest[name] = value;
@@ -67,9 +69,9 @@ internal static class QuasarAttributes
             return null;
 
         var found = false;
-        foreach (var key in attributes.Keys)
+        foreach (var (key, _) in new AttributePairs(attributes))
         {
-            if (names.Contains(key, StringComparer.OrdinalIgnoreCase))
+            if (ContainsName(names, key))
             {
                 found = true;
                 break;
@@ -80,9 +82,9 @@ internal static class QuasarAttributes
             return attributes;
 
         var rest = new Dictionary<string, object>(attributes.Count, StringComparer.Ordinal);
-        foreach (var (key, value) in attributes)
+        foreach (var (key, value) in new AttributePairs(attributes))
         {
-            if (!names.Contains(key, StringComparer.OrdinalIgnoreCase))
+            if (!ContainsName(names, key))
                 rest[key] = value;
         }
 
@@ -96,7 +98,7 @@ internal static class QuasarAttributes
             return null;
 
         var found = false;
-        foreach (var key in attributes.Keys)
+        foreach (var (key, _) in new AttributePairs(attributes))
         {
             if (string.Equals(key, name, StringComparison.OrdinalIgnoreCase))
             {
@@ -109,7 +111,7 @@ internal static class QuasarAttributes
             return attributes;
 
         var rest = new Dictionary<string, object>(attributes.Count, StringComparer.Ordinal);
-        foreach (var (key, value) in attributes)
+        foreach (var (key, value) in new AttributePairs(attributes))
         {
             if (!string.Equals(key, name, StringComparison.OrdinalIgnoreCase))
                 rest[key] = value;
@@ -124,13 +126,28 @@ internal static class QuasarAttributes
         if (attributes is null)
             return null;
 
-        foreach (var (key, value) in attributes)
+        foreach (var (key, value) in new AttributePairs(attributes))
         {
             if (string.Equals(key, name, StringComparison.OrdinalIgnoreCase))
                 return value?.ToString();
         }
 
         return null;
+    }
+
+    /// <summary>True when the attributes hold one with this name (any letter case).</summary>
+    public static bool Has(IReadOnlyDictionary<string, object>? attributes, string name)
+    {
+        if (attributes is null)
+            return false;
+
+        foreach (var (key, _) in new AttributePairs(attributes))
+        {
+            if (string.Equals(key, name, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -152,5 +169,97 @@ internal static class QuasarAttributes
         if (!words.Contains("noreferrer", StringComparer.OrdinalIgnoreCase))
             rel += " noreferrer";
         return rel;
+    }
+
+    // A control's own names are a string[] it keeps, so they are searched without an enumerator: Enumerable.Contains with a
+    // comparer allocates one, and these helpers run while drawing.
+    private static bool ContainsName(IReadOnlyCollection<string> names, string key)
+    {
+        if (names is string[] array)
+        {
+            for (var index = 0; index < array.Length; index++)
+            {
+                if (string.Equals(array[index], key, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
+        }
+
+        if (names is List<string> list)
+        {
+            for (var index = 0; index < list.Count; index++)
+            {
+                if (string.Equals(list[index], key, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
+        }
+
+        foreach (var name in names)
+        {
+            if (string.Equals(name, key, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
+    }
+
+    // The attributes of a control, walked with the dictionary's own enumerator when the caller passed one: the framework gives a
+    // Dictionary<string, object>, and walking it through the interface boxes the enumerator on every call. A control reads its
+    // attributes more than once per render (a page's aria-label, target and rel, the address check), so not boxing it keeps a
+    // steady render free of allocation.
+    private readonly struct AttributePairs : IEnumerable<KeyValuePair<string, object>>
+    {
+        private readonly IReadOnlyDictionary<string, object> _attributes;
+
+        public AttributePairs(IReadOnlyDictionary<string, object> attributes) => _attributes = attributes;
+
+        // The walk a foreach uses: the struct enumerator, so no interface enumerator is boxed.
+        public Enumerator GetEnumerator() => new(_attributes);
+
+        // The same walk for a caller that holds the pairs as an IEnumerable.
+        IEnumerator<KeyValuePair<string, object>> IEnumerable<KeyValuePair<string, object>>.GetEnumerator() => GetEnumerator();
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+        internal struct Enumerator : IEnumerator<KeyValuePair<string, object>>
+        {
+            private Dictionary<string, object>.Enumerator _dictionary;
+            private readonly IEnumerator<KeyValuePair<string, object>>? _other;
+            private readonly bool _typed;
+
+            public Enumerator(IReadOnlyDictionary<string, object> attributes)
+            {
+                if (attributes is Dictionary<string, object> dictionary)
+                {
+                    _dictionary = dictionary.GetEnumerator();
+                    _other = null;
+                    _typed = true;
+                }
+                else
+                {
+                    _dictionary = default;
+                    _other = attributes.GetEnumerator();
+                    _typed = false;
+                }
+            }
+
+            public KeyValuePair<string, object> Current => _typed ? _dictionary.Current : _other!.Current;
+
+            object IEnumerator.Current => Current;
+
+            public bool MoveNext() => _typed ? _dictionary.MoveNext() : _other!.MoveNext();
+
+            public readonly void Reset() => throw new NotSupportedException();
+
+            // A foreach disposes the enumerator it stops using, so this releases the one the attributes gave.
+            public void Dispose()
+            {
+                _dictionary.Dispose();
+                _other?.Dispose();
+            }
+        }
     }
 }

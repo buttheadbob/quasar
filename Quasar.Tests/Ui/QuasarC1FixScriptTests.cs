@@ -6,7 +6,7 @@ using Xunit;
 namespace Quasar.Tests.Ui;
 
 /// <summary>
-/// Review round C1, the host's browser script and stylesheet (quasar-ui.js, quasar-ui.css). No browser runs here, so the
+/// Tests of the host's browser script and stylesheet (quasar-ui.js, quasar-ui.css). No browser runs here, so the
 /// script and stylesheet fixes are pinned by their text, and the markup the script and the selectors rely on is pinned by
 /// rendering the components. These are text pins (the code is read with its comments removed and its white space collapsed,
 /// so a pin in a comment does not count and a reformat does not break one). They are tripwires for the text, not proof that the
@@ -22,7 +22,7 @@ public sealed class QuasarC1FixScriptTests
 
     private static Task<string> StylesheetAsync() => RepositoryTextAsync("Quasar", "wwwroot", "quasar-ui.css");
 
-    // C1-2: the backdrop rule must match only the drawer's own backdrop, which the component draws right after the drawer.
+    // The backdrop rule must match only the drawer's own backdrop, which the component draws right after the drawer.
     [Fact]
     public async Task TheBackdropRuleMatchesOnlyTheDrawersOwnBackdrop()
     {
@@ -48,7 +48,7 @@ public sealed class QuasarC1FixScriptTests
         Assert.Equal("fxjs-nav", next.GetAttribute("data-quasar-drawer-scrim"));
     }
 
-    // C1-2: closing a drawer that was not open does not release the inert marks of the drawer that is; one overlay at a time.
+    // Closing a drawer that was not open does not release the inert marks of the drawer that is; one overlay at a time.
     [Fact]
     public async Task ClosingADrawerThatWasNotOpenReleasesNothing()
     {
@@ -58,7 +58,7 @@ public sealed class QuasarC1FixScriptTests
         Assert.Contains(Code("Array.from(document.querySelectorAll('[data-quasar-drawer][data-overlay-open]')).filter((other) => other !== drawer)"), script, StringComparison.Ordinal);
     }
 
-    // C1-4: a drawer whose data-open Blazor changes updates its toggles.
+    // A drawer whose data-open Blazor changes updates its toggles.
     [Fact]
     public async Task TheDrawerObserverWatchesDataOpen()
     {
@@ -67,7 +67,7 @@ public sealed class QuasarC1FixScriptTests
         Assert.Contains(Code("{ childList: true, subtree: true, attributes: true, attributeFilter: ['data-open'] }"), script, StringComparison.Ordinal);
     }
 
-    // C3-10 (and the C1 note): the closed drawer's offset follows the reading direction.
+    // The closed drawer's offset follows the reading direction.
     [Fact]
     public async Task TheClosedDrawerSitsOffTheEdgeInBothReadingDirections()
     {
@@ -79,7 +79,7 @@ public sealed class QuasarC1FixScriptTests
         Assert.DoesNotContain(Code("inset-inline-end: 0; transform: translateX(100%);"), css, StringComparison.Ordinal);
     }
 
-    // C3-7: the open overlay and its backdrop sit above a modeless dialog.
+    // The open overlay and its backdrop sit above a modeless dialog.
     [Fact]
     public async Task TheOverlayDrawerSitsAboveAModelessDialog()
     {
@@ -89,20 +89,21 @@ public sealed class QuasarC1FixScriptTests
         Assert.Contains(Code("z-index: calc(var(--quasar-dialog-z, 1500) + 1);"), css, StringComparison.Ordinal);
     }
 
-    // C3-2: the multi-select filter tokens outrank the field's text box rule.
+    // The multi-select filter tokens outrank the field's text box rule.
     [Fact]
     public async Task TheMultiSelectFilterRuleOutranksTheFieldInputRule()
     {
         var css = await StylesheetAsync();
 
         Assert.Contains(Code(".quasar-multiselect-filter,\n.quasar-input input.quasar-multiselect-filter {"), css, StringComparison.Ordinal);
-        Assert.True(
-            css.IndexOf(".quasar-input input.quasar-multiselect-filter {", StringComparison.Ordinal)
-                > css.IndexOf(".quasar-input input:not([type=\"checkbox\"], [type=\"radio\"], [type=\"range\"])", StringComparison.Ordinal),
-            "The filter rule has the same weight as the field rule, so it must come later.");
+        var filterRule = css.IndexOf(".quasar-input input.quasar-multiselect-filter {", StringComparison.Ordinal);
+        var fieldRule = css.IndexOf(".quasar-input input:not([type=\"checkbox\"], [type=\"radio\"], [type=\"range\"])", StringComparison.Ordinal);
+        Assert.True(filterRule >= 0, "The filter rule is missing.");
+        Assert.True(fieldRule >= 0, "The field rule is missing.");
+        Assert.True(filterRule > fieldRule, "The filter rule has the same weight as the field rule, so it must come later.");
     }
 
-    // C3-3: the hover bridge covers the gap on both sides, for every placement and a flipped tooltip.
+    // The hover bridge covers the gap on both sides, for every placement and a flipped tooltip.
     [Fact]
     public async Task TheTooltipHoverBridgeCoversBothSides()
     {
@@ -113,7 +114,7 @@ public sealed class QuasarC1FixScriptTests
         Assert.DoesNotContain(Code("top: 100%; height: 8px;"), css, StringComparison.Ordinal);
     }
 
-    // C3-5 and C3-6: dialog Escape is decided on the window after the controls inside, and a locked dialog no longer stops
+    // Dialog Escape is decided on the window after the controls inside, and a locked dialog no longer stops
     // the key from reaching them.
     [Fact]
     public async Task DialogEscapeIsDecidedAfterTheControlsInside()
@@ -132,19 +133,19 @@ public sealed class QuasarC1FixScriptTests
         Assert.DoesNotContain("stopPropagation", script[start..end], StringComparison.Ordinal);
     }
 
-    // C3-11 (script side): Escape that ends a grid row's edit (the row carries data-quasar-editing="true") does not also close
+    // Escape that ends a grid row's edit (the row carries data-quasar-editing="true") does not also close
     // a dialog or a drawer around the table.
     [Fact]
     public async Task EscapeThatEndsARowEditKeepsTheDialogAndDrawerOpen()
     {
         var script = await ScriptAsync();
 
-        Assert.Contains(Code("target.closest('[data-quasar-editing=\"true\"]') !== null"), script, StringComparison.Ordinal);
-        Assert.Contains(Code("if (options.closeOnEscapeKey === false || inEditingRow(event.target)) {"), script, StringComparison.Ordinal);
-        Assert.Contains(Code("!popoverOpen() && !inEditingRow(event.target)) {"), script, StringComparison.Ordinal);
+        Assert.Contains(Code("event.target.closest('[data-quasar-editing=\"true\"]')"), script, StringComparison.Ordinal);
+        Assert.Contains(Code("if (options.closeOnEscapeKey === false || editingRow) {"), script, StringComparison.Ordinal);
+        Assert.Contains(Code("!popoverOpen() && !editingRowOf(event)) {"), script, StringComparison.Ordinal);
     }
 
-    // C3-4 (a): drawer Escape is decided on the window, after a click-opened tooltip or a cell editor took the key.
+    // Drawer Escape is decided on the window, after a click-opened tooltip or a cell editor took the key.
     [Fact]
     public async Task DrawerEscapeIsDecidedAfterTheControlsInside()
     {
@@ -154,7 +155,7 @@ public sealed class QuasarC1FixScriptTests
         Assert.DoesNotContain(Code("document.addEventListener('keydown', (event) => {\n            if (event.key !== 'Escape' || !narrow.matches)"), script, StringComparison.Ordinal);
     }
 
-    // C3-4 (b): a cell editor does not take Escape that a control or a popup inside the cell already used.
+    // A cell editor does not take Escape that a control or a popup inside the cell already used.
     [Fact]
     public async Task CellEscapeLeavesAKeyThatWasAlreadyUsed()
     {
@@ -163,7 +164,7 @@ public sealed class QuasarC1FixScriptTests
         Assert.Contains(Code("if (event.key === 'Escape' && !event.defaultPrevented && !escapeClosesPopup(target, cell)) {"), script, StringComparison.Ordinal);
     }
 
-    // C3-1: a click on content inside a cell makes the cell active; only a control inside the cell is left alone.
+    // A click on content inside a cell makes the cell active; only a control inside the cell is left alone.
     [Fact]
     public async Task ACellClickIgnoresOnlyAControlInsideTheCell()
     {
@@ -173,7 +174,7 @@ public sealed class QuasarC1FixScriptTests
         Assert.DoesNotContain(Code("if (target !== cell && target.closest(inner) !== null)"), script, StringComparison.Ordinal);
     }
 
-    // C3-8: the open key on a submenu item whose submenu is already open moves into it.
+    // The open key on a submenu item whose submenu is already open moves into it.
     [Fact]
     public async Task TheOpenKeyMovesIntoAnAlreadyOpenSubmenu()
     {
@@ -182,7 +183,7 @@ public sealed class QuasarC1FixScriptTests
         Assert.Contains(Code("if (target.getAttribute('aria-expanded') !== 'true' || !panel || !popoverOpen(panel)) {"), script, StringComparison.Ordinal);
     }
 
-    // C3-9: Ctrl+Home and Ctrl+End in a windowed table go to the same row wherever the table is scrolled.
+    // Ctrl+Home and Ctrl+End in a windowed table go to the same row wherever the table is scrolled.
     [Fact]
     public async Task WindowedTableEndsDoNotDependOnTheScrollPosition()
     {
@@ -193,7 +194,7 @@ public sealed class QuasarC1FixScriptTests
         Assert.DoesNotContain(Code("case 'Home': if (event.ctrlKey) target = 0; break;"), script, StringComparison.Ordinal);
     }
 
-    // A1-F2: every tooltip with text describes its wrapped control, not only click tooltips.
+    // Every tooltip with text describes its wrapped control, not only click tooltips.
     [Fact]
     public async Task EveryTooltipDescribesItsWrappedControl()
     {

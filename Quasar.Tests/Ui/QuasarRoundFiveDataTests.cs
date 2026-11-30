@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Quasar.Tests.Ui;
 
-/// <summary>Regression tests for the fifth review round: duplicate and missing keys in drawn data, row data kept out of log
+/// <summary>Regression tests for duplicate and missing keys in drawn data, row data kept out of log
 /// lines, null texts, hidden-column filters, stale rows without a RowKey, and the error and warning limits.</summary>
 public sealed class QuasarRoundFiveDataTests
 {
@@ -98,7 +98,7 @@ public sealed class QuasarRoundFiveDataTests
         // rebuilt row cannot be found again, so the table keeps the row the handler was drawn for).
         Assert.Same(older, Assert.Single(selected!));
 
-        // Decision 14: a row the table does not show is deselected, so the next draw of the table drops this one (the older
+        // A row the table does not show is deselected, so the next draw of the table drops this one (the older
         // object is not among the rows shown now) and tells the page.
         cut.Render(p => p.Add(x => x.Items, [newer, new Plain("rf5-other")]));
         await cut.WaitForAssertionAsync(() => Assert.Empty(selected!));
@@ -108,18 +108,21 @@ public sealed class QuasarRoundFiveDataTests
     public async Task WithRowKeyARowWhoseKeyIsGoneIsStillRefused()
     {
         var gone = new Row("rf5-gone", 1);
+        var reported = new List<IReadOnlyCollection<Row>>();
         await using var context = new BunitContext();
         context.JSInterop.Mode = JSRuntimeMode.Loose;
         using var cut = context.Render<QuasarTable<Row>>(p => p
             .Add(x => x.Items, [gone])
             .Add(x => x.RowKey, row => row.Name)
             .Add(x => x.SelectionMode, QuasarTableSelectionMode.Multiple)
+            .Add(x => x.SelectedItemsChanged, EventCallback.Factory.Create<IReadOnlyCollection<Row>>(this, rows => reported.Add(rows)))
             .Add(x => x.RowTemplate, Cells()));
 
         cut.Render(p => p.Add(x => x.Items, [new Row("rf5-kept", 2)]));
         await cut.InvokeAsync(() => cut.Instance.SelectRowAsync(gone, true));
 
-        Assert.Empty(cut.Instance._selected);
+        // What the page is told, through the public callback: nothing was selected.
+        Assert.Empty(reported);
     }
 
     [Fact]
@@ -155,7 +158,8 @@ public sealed class QuasarRoundFiveDataTests
 
         cut.Render(p => p.Add(x => x.Tabs, [tabs[1], tabs[0]]));
 
-        Assert.NotEmpty(cut.FindAll(".quasar-tabpanel"));
+        // Both kept panels are still drawn, although the two tabs share an id.
+        Assert.Equal(2, cut.FindAll(".quasar-tabpanel").Count);
     }
 
     [Fact]

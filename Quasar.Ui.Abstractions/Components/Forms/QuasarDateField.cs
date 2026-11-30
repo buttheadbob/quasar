@@ -11,7 +11,7 @@ public sealed class QuasarDateField : QuasarTemporalField<DateOnly>
 /// <summary>
 /// A native time input bound to a <see cref="TimeOnly"/>. An empty field is
 /// <see langword="null"/>. Set <see cref="QuasarTemporalField{TValue}.StepSeconds"/>
-/// below 60 to include seconds.
+/// to a value that is not a multiple of 60 to include seconds.
 /// </summary>
 public sealed class QuasarTimeField : QuasarTemporalField<TimeOnly>
 {

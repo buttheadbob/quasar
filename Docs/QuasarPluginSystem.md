@@ -497,11 +497,8 @@ Shadow-copy root:
 Plugin navigation items are rendered by the main Quasar sidebar. Supported zones:
 
 - `QuasarNavZones.Main`
-- `QuasarNavZones.Tools`
 - `QuasarNavZones.Settings`
 - `QuasarNavZones.Admin`
-
-`QuasarNavZones.Hidden` also exists, but the sidebar never draws it.
 
 `QuasarNavZones.Admin` inherits `QuasarPolicyNames.CanManageSecurity` when the
 plugin item does not specify its own policy. Navigation policy checks only hide
@@ -521,7 +518,6 @@ hosted targets are:
 - `QuasarExtensionTargets.EntityViewerColumnHeader`
 - `QuasarExtensionTargets.EntityViewerColumnCell`
 - `QuasarExtensionTargets.PluginsPage`
-- `QuasarExtensionTargets.LayoutDrawer` (its parameters are under `quasar.layout.drawer` below)
 
 `EntitiesPage` wraps the body of the `/entities` page, so a plugin can render
 before/after it, wrap it with a component that accepts `ChildContent`, or replace
@@ -637,10 +633,9 @@ public sealed record QuasarNavItem(
 Suggested zones:
 
 - `nav.main`
-- `nav.tools`
 - `nav.settings`
 - `nav.admin`
-- `nav.hidden` (reserved; the sidebar does not draw it)
+- `nav.hidden`
 
 The native nav renderer applies auth policies, sort order, and Quasar link
 styling. `Icon` accepts a standard SVG drawing fragment or an existing font icon
@@ -703,10 +698,10 @@ are allowed to extend or replace:
 ```razor
 <QuasarExtensionOutlet TargetKey="quasar.entities.toolbar-actions"
                        Parameters="@ToolbarParameters">
-    <QuasarButton StartIcon="@QuasarIcons.Refresh"
-                  OnClick="LoadAsync">
+    <MudButton StartIcon="@Icons.Material.Filled.Refresh"
+               OnClick="LoadAsync">
         Refresh
-    </QuasarButton>
+    </MudButton>
 </QuasarExtensionOutlet>
 ```
 
@@ -1055,6 +1050,11 @@ Changes that need a plugin to be recompiled:
   load that type until it is recompiled. Change `@using Quasar.Components.Shared`
   (or the full name `Quasar.Components.Shared.QuasarProgress`) to
   `@using Quasar.Ui.Components`, and recompile.
+- `QuasarTableState` has two more members, `Filters` and `AlsoSortBy`, after
+  `Descending`; on v1.7.1.25 and earlier it was `(Page, PageSize, SortKey,
+  Descending)`. Code that constructs it with four values or deconstructs it into
+  four values fails to compile and must be changed and recompiled. Reading
+  `Page`, `PageSize`, `SortKey` and `Descending` is unchanged.
 
 ### Native dialogs and toasts
 
@@ -1074,9 +1074,8 @@ Quasar 1.7.1 adds a native dialog and toast host with a public contract in
   `Show<TComponent>` returns the dialog reference immediately;
   `ShowAsync<TComponent>` returns the same reference as an awaitable task.
   Await `reference.Result` for the dialog result. Both render the
-  plugin component in a native `<dialog>`, modal by default (`QuasarDialogOptions.Modal` is `true`; set it to `false` for a modeless one, below); the component receives
-  `IQuasarDialogInstance` as a `[CascadingParameter]` (it is not a registered
-  service, so `@inject` fails) and calls its `Close` with a `QuasarDialogResult`. A supplied
+  plugin component in a native modal `<dialog>`; the component can inject
+  `IQuasarDialogInstance` to close with a `QuasarDialogResult`. A supplied
   cancellation token is observed for the dialog's lifetime: canceling before it
   opens returns a canceled result, and canceling while it is open closes it with
   a canceled result. Toasts support severity, duration, actions, icons, and
@@ -1305,7 +1304,12 @@ example for each control.
   that do not scroll the page, arrow-key navigation and focus handling in menus
   and popovers, Escape to dismiss a tooltip, and the key handling of the
   composite controls. Most controls still work without it. These need it:
-  `QuasarDrawer` (opening and closing), the `QuasarAutocomplete` suggestion list,
+  `QuasarDrawer` (opening and closing), `QuasarDisclosure` and `QuasarAccordion`
+  (the script handles the click on the summary: it toggles the disclosure for a
+  click on the summary's text or marker or a key press on it, and leaves a click
+  on a link, button, field or other control in the summary, and a drag that
+  selects text, alone; without the script the summary does not toggle the
+  component), the `QuasarAutocomplete` suggestion list,
   live mask formatting in `QuasarMaskedField`, the value shown beside a
   `QuasarSlider` while it moves, the mixed state of a box (`QuasarCheckbox`
   with `Indeterminate`, and the select-all box of `QuasarMultiSelect<T>` and of

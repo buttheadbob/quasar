@@ -1,3 +1,4 @@
+using System.Globalization;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
@@ -10,9 +11,14 @@ using Xunit;
 
 namespace Quasar.Tests.Ui;
 
-/// <summary>Fixes of the deep review (second pass), part C: the kit's navigation, layout and dialog contracts.</summary>
+/// <summary>Regression tests for the kit's navigation, layout and dialog contracts.</summary>
 public sealed class QuasarDRFixCTests
 {
+    private static readonly string[] ItemsA = ["a"];
+    private static readonly string[] ItemsAB = ["a", "b"];
+    private static readonly string[] ItemsABC = ["a", "b", "c"];
+    private static readonly string[] Fruit = ["Apple", "Banana", "Cherry"];
+
     private static RenderFragment Text(string text) => builder => builder.AddContent(0, text);
 
     private static BunitContext Context()
@@ -28,7 +34,7 @@ public sealed class QuasarDRFixCTests
         Action<ComponentParameterCollectionBuilder<TComponent>> parameters)
         where TComponent : IComponent => context.Render<TComponent>(parameters);
 
-    // ----- C-F1 and F4: extra attributes on QuasarDivider, QuasarMenuItem and QuasarSubmenu -----
+    // ----- Extra attributes on QuasarDivider, QuasarMenuItem and QuasarSubmenu -----
 
     [Fact]
     public void ADividerDrawsExtraAttributesAndKeepsItsOwnRole()
@@ -90,7 +96,7 @@ public sealed class QuasarDRFixCTests
         Assert.Contains("color:red", style, StringComparison.Ordinal);
     }
 
-    // ----- C-F2: the control's own attributes win over an extra with the same name -----
+    // ----- The control's own attributes win over an extra with the same name -----
 
     [Fact]
     public void TheDrawerToggleKeepsItsOwnWiringAgainstExtraAttributes()
@@ -124,13 +130,13 @@ public sealed class QuasarDRFixCTests
         Assert.Equal("start", aside.GetAttribute("data-side"));
         Assert.Equal("-1", aside.GetAttribute("tabindex"));
         Assert.Equal("Main", aside.GetAttribute("aria-label"));
-        Assert.NotEqual("evil", aside.GetAttribute("data-quasar-drawer"));
+        Assert.Equal(string.Empty, aside.GetAttribute("data-quasar-drawer"));
 
         using var card = RenderWith<QuasarCard>(context, p => p
             .Add(x => x.Title, "Hosts")
             .AddUnmatched("aria-labelledby", "evil"));
         var section = card.Find("section");
-        Assert.NotEqual("evil", section.GetAttribute("aria-labelledby"));
+        Assert.NotEqual("evil", section.GetAttribute("aria-labelledby"), StringComparer.Ordinal);
         Assert.Equal(section.GetAttribute("aria-labelledby"), card.Find(".quasar-card-title").Id);
     }
 
@@ -153,7 +159,7 @@ public sealed class QuasarDRFixCTests
 
         using var carousel = RenderWith<QuasarCarousel<string>>(context, p => p
             .Add(x => x.Label, "Slides")
-            .Add(x => x.Items, new[] { "a", "b" })
+            .Add(x => x.Items, ItemsAB)
             .AddUnmatched("role", "evil")
             .AddUnmatched("aria-roledescription", "evil"));
         var section = carousel.Find("section.quasar-carousel");
@@ -200,7 +206,7 @@ public sealed class QuasarDRFixCTests
         Assert.Equal("true", plain.Find("span.quasar-list-item").GetAttribute("aria-current"));
     }
 
-    // ----- C-F4: a chord with Ctrl, Alt or Meta is not a navigation key -----
+    // ----- A chord with Ctrl, Alt or Meta is not a navigation key -----
 
     private static QuasarTabItem[] ThreeTabs() =>
     [
@@ -236,7 +242,7 @@ public sealed class QuasarDRFixCTests
         var moves = new List<int>();
         using var cut = RenderWith<QuasarCarousel<string>>(context, p => p
             .Add(x => x.Label, "Slides")
-            .Add(x => x.Items, new[] { "a", "b", "c" })
+            .Add(x => x.Items, ItemsABC)
             .Add(x => x.ItemTemplate, item => builder => builder.AddContent(0, item))
             .Add(x => x.ActiveIndexChanged, EventCallback.Factory.Create<int>(this, moves.Add)));
         var region = cut.Find("section.quasar-carousel");
@@ -256,7 +262,7 @@ public sealed class QuasarDRFixCTests
         await using var context = Context();
         using var cut = RenderWith<QuasarTreeView<string>>(context, p => p
             .Add(x => x.Label, "Files")
-            .Add(x => x.Items, new[] { "a", "b" })
+            .Add(x => x.Items, ItemsAB)
             .Add(x => x.Key, item => item)
             .Add(x => x.Children, _ => null));
         var tree = cut.Find("ul[role=tree]");
@@ -271,7 +277,7 @@ public sealed class QuasarDRFixCTests
         Assert.Equal("0", cut.FindAll("[role=treeitem]")[1].GetAttribute("tabindex"));
     }
 
-    // ----- C-F9 and C-F10: tabs with repeated ids, and the cost of a render -----
+    // ----- Tabs with repeated ids, and the cost of a render -----
 
     [Fact]
     public void ATabListWithARepeatedIdSelectsOneTabAndTheLogSaysWhy()
@@ -286,8 +292,8 @@ public sealed class QuasarDRFixCTests
 
         using var cut = context.Render<QuasarTabs>(p => p.Add(x => x.Tabs, tabs));
 
-        Assert.Equal(["true", "false"], cut.FindAll("[role=tab]").Select(tab => tab.GetAttribute("aria-selected")).ToArray());
-        Assert.Equal(["0", "-1"], cut.FindAll("[role=tab]").Select(tab => tab.GetAttribute("tabindex")).ToArray());
+        Assert.Equal<IEnumerable<string?>>(["true", "false"], cut.FindAll("[role=tab]").Select(tab => tab.GetAttribute("aria-selected")).ToArray());
+        Assert.Equal<IEnumerable<string?>>(["0", "-1"], cut.FindAll("[role=tab]").Select(tab => tab.GetAttribute("tabindex")).ToArray());
         Assert.Contains(capture.Messages, message => message.Contains("two tabs have the same Id", StringComparison.Ordinal));
     }
 
@@ -315,7 +321,7 @@ public sealed class QuasarDRFixCTests
     public void ARenderOfManyTabsDoesNotScanTheListOncePerTab()
     {
         using var context = new QuasarUiTestContext();
-        var tabs = Enumerable.Range(0, 60).Select(index => new QuasarTabItem("t" + index, "Tab " + index, Text("x"))).ToArray();
+        var tabs = Enumerable.Range(0, 60).Select(index => new QuasarTabItem("t" + index.ToString(CultureInfo.InvariantCulture), "Tab " + index.ToString(CultureInfo.InvariantCulture), Text("x"))).ToArray();
         var list = new CountingList(tabs);
 
         using var cut = context.Render<QuasarTabs>(p => p.Add(x => x.Tabs, list).Add(x => x.ActiveTab, "t59"));
@@ -323,13 +329,15 @@ public sealed class QuasarDRFixCTests
         Assert.Equal("true", cut.FindAll("[role=tab]")[59].GetAttribute("aria-selected"));
         // One scan to find the active tab, one to build the views, one to check the ids and a few more: far below one scan
         // per tab (60 tabs x 3 asks x 60 reads).
-        Assert.True(list.Reads < 60 * 12, $"read the list {list.Reads} times");
+        Assert.True(list.Reads < 60 * 12, $"read the list {list.Reads.ToString(CultureInfo.InvariantCulture)} times");
     }
 
-    // ----- P17B-14: removing the tab bar does not throw when a cancellation callback does -----
+    // ----- Removing the tab bar does not throw when a cancellation callback does -----
 
     private sealed class ThrowingOnCancelDialogs : IQuasarDialogService
     {
+        public Task? Question { get; private set; }
+
         public IQuasarDialogReference Show<TComponent>(string? title = null, QuasarDialogParameters? parameters = null, QuasarDialogOptions? options = null, CancellationToken cancellationToken = default)
             where TComponent : IComponent => throw new NotSupportedException();
 
@@ -344,8 +352,12 @@ public sealed class QuasarDRFixCTests
 
         public Task<bool?> ShowMessageBoxAsync(string title, string message, string yesText = "OK", string? noText = null, string? cancelText = null, QuasarDialogOptions? options = null, CancellationToken cancellationToken = default)
         {
+            // Like the real service, the question ends when its token is cancelled; the callback of the page throws as well.
+            var answer = new TaskCompletionSource<bool?>(TaskCreationOptions.RunContinuationsAsynchronously);
             cancellationToken.Register(static () => throw new InvalidOperationException("a callback of the page"));
-            return new TaskCompletionSource<bool?>(TaskCreationOptions.RunContinuationsAsynchronously).Task;
+            cancellationToken.Register(() => answer.TrySetCanceled(cancellationToken));
+            Question = answer.Task;
+            return answer.Task;
         }
     }
 
@@ -366,28 +378,32 @@ public sealed class QuasarDRFixCTests
     {
         using var capture = new QuasarTraceCapture();
         await using var context = Context();
-        context.Services.AddSingleton<IQuasarDialogService>(new ThrowingOnCancelDialogs());
+        var dialogs = new ThrowingOnCancelDialogs();
+        context.Services.AddSingleton<IQuasarDialogService>(dialogs);
         QuasarTabItem[] tabs = [new("form", "Form", FormTab()), new("plain", "Plain", Text("Plain"))];
         using var cut = RenderWith<QuasarTabs>(context, p => p.Add(x => x.Tabs, tabs).Add(x => x.GuardDirty, true));
 
         await cut.Find("input").ChangeAsync("edited");
         var click = cut.FindAll("[role=tab]")[1].ClickAsync();
+        Assert.NotNull(dialogs.Question);
 
         var failure = await Record.ExceptionAsync(async () => await context.Renderer.DisposeComponents());
 
         Assert.Null(failure);
         Assert.Contains(capture.Messages, message => message.Contains("cancellation callback", StringComparison.Ordinal));
-        await Record.ExceptionAsync(async () => await click.WaitAsync(TimeSpan.FromSeconds(5)));
+        var clickFailure = await Record.ExceptionAsync(async () => await click.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.IsNotType<TimeoutException>(clickFailure);
+        Assert.True(dialogs.Question!.IsCanceled);
     }
 
-    // ----- C-F7: a page that binds OpenChanged hears nothing without the script, and the log now says so -----
+    // ----- A page that binds OpenChanged hears nothing without the script, and the log now says so -----
 
     [Fact]
     public void AMenuAndAPopoverThatCannotReachTheScriptSayThatOpenChangedIsNeverRaised()
     {
         using var capture = new QuasarTraceCapture();
         using var context = Context();
-        context.JSInterop.Setup<bool>("quasarUi.menuObserve", call => call.Arguments[1] is not null).SetException(new JSException("missing"));
+        using var observeCall = context.JSInterop.Setup<bool>("quasarUi.menuObserve", call => call.Arguments[1] is not null).SetException(new JSException("missing"));
 
         using var menu = RenderWith<QuasarMenu>(context, p => p
             .Add(x => x.Label, "Actions")
@@ -401,7 +417,7 @@ public sealed class QuasarDRFixCTests
         Assert.Single(capture.Messages, message => message.Contains("QuasarPopover: the page script could not start listening", StringComparison.Ordinal));
     }
 
-    // ----- P17B-10: a blank Label is said once and no empty aria-label is drawn -----
+    // ----- A blank Label is said once and no empty aria-label is drawn -----
 
     [Fact]
     public void ABlankLabelDrawsNoEmptyNameAndIsWrittenToTheLog()
@@ -412,9 +428,9 @@ public sealed class QuasarDRFixCTests
         using var menu = RenderWith<QuasarMenu>(context, _ => { });
         using var popover = RenderWith<QuasarPopover>(context, _ => { });
         using var contextMenu = RenderWith<QuasarContextMenu>(context, _ => { });
-        using var carousel = RenderWith<QuasarCarousel<string>>(context, p => p.Add(x => x.Items, new[] { "a" }));
-        using var tree = RenderWith<QuasarTreeView<string>>(context, p => p.Add(x => x.Items, new[] { "a" }).Add(x => x.Key, i => i));
-        using var reorder = RenderWith<QuasarReorderList<string>>(context, p => p.Add(x => x.Items, new[] { "a" }));
+        using var carousel = RenderWith<QuasarCarousel<string>>(context, p => p.Add(x => x.Items, ItemsA));
+        using var tree = RenderWith<QuasarTreeView<string>>(context, p => p.Add(x => x.Items, ItemsA).Add(x => x.Key, i => i));
+        using var reorder = RenderWith<QuasarReorderList<string>>(context, p => p.Add(x => x.Items, ItemsA));
 
         Assert.Null(menu.Find("[role=menu]").GetAttribute("aria-label"));
         Assert.Null(menu.Find("button.quasar-menu-trigger").GetAttribute("aria-label"));
@@ -427,7 +443,7 @@ public sealed class QuasarDRFixCTests
             Assert.Contains(capture.Messages, message => message.Contains(control + ": Label is blank", StringComparison.Ordinal));
     }
 
-    // ----- C-F6 and P17B-15: a button that the press disables does not leave focus on the page -----
+    // ----- A button that the press disables does not leave focus on the page -----
 
     [Fact]
     public async Task APagerMovesFocusToTheCurrentPageWhenTheButtonItPressedIsDisabled()
@@ -507,7 +523,7 @@ public sealed class QuasarDRFixCTests
         Assert.DoesNotContain(context.JSInterop.Invocations, call => call.Identifier == "Blazor._internal.domWrapper.focus");
     }
 
-    // ----- P17B-12, P17B-16 and P17D2-4: the stepper says the new step, says "current" for a failed step, and shows why a step is off -----
+    // ----- The stepper says the new step, says "current" for a failed step, and shows why a step is off -----
 
     [Fact]
     public async Task AStepperWithButtonsSaysTheNewStepAfterBackOrNext()
@@ -566,7 +582,7 @@ public sealed class QuasarDRFixCTests
         Assert.DoesNotContain("quasar-tip", cut.FindAll(".quasar-step")[1].ClassName, StringComparison.Ordinal);
     }
 
-    // ----- P17B-11: the same count twice is still said -----
+    // ----- The same count twice is still said -----
 
     [Fact]
     public async Task TheListboxFilterSaysTheCountAgainWhenItDidNotChange()
@@ -575,7 +591,7 @@ public sealed class QuasarDRFixCTests
         using var cut = context.Render<QuasarListbox<string>>(p => p
             .Add(x => x.Label, "Fruit")
             .Add(x => x.Filterable, true)
-            .Add(x => x.Items, new[] { "Apple", "Banana", "Cherry" }));
+            .Add(x => x.Items, Fruit));
 
         async Task FilterAsync(string text)
         {
@@ -592,10 +608,10 @@ public sealed class QuasarDRFixCTests
 
         Assert.Equal("Items shown: 1", first.Trim('​'));
         Assert.Equal("Items shown: 1", second.Trim('​'));
-        Assert.NotEqual(first, second);
+        Assert.NotEqual(first, second, StringComparer.Ordinal);
     }
 
-    // ----- C-F12: only the handle starts a drag -----
+    // ----- Only the handle starts a drag -----
 
     [Fact]
     public void AReorderRowIsNotDraggableSoItsContentCanBeSelectedAndTypedIn()
@@ -603,7 +619,7 @@ public sealed class QuasarDRFixCTests
         using var context = Context();
         using var cut = RenderWith<QuasarReorderList<string>>(context, p => p
             .Add(x => x.Label, "Order")
-            .Add(x => x.Items, new[] { "a", "b" })
+            .Add(x => x.Items, ItemsAB)
             .Add(x => x.ItemTemplate, item => builder =>
             {
                 builder.OpenElement(0, "input");
@@ -625,14 +641,14 @@ public sealed class QuasarDRFixCTests
         var moved = new List<QuasarReorderEventArgs>();
         using var cut = RenderWith<QuasarReorderList<string>>(context, p => p
             .Add(x => x.Label, "Order")
-            .Add(x => x.Items, new[] { "a", "b" })
+            .Add(x => x.Items, ItemsAB)
             .Add(x => x.ItemTemplate, item => builder => builder.AddContent(0, item))
             .Add(x => x.OnReorder, EventCallback.Factory.Create<QuasarReorderEventArgs>(this, moved.Add)));
 
         await cut.FindAll("li.quasar-reorder-item")[0].QuerySelector(".quasar-reorder-handle")!.TriggerEventAsync("ondragstart", new DragEventArgs());
         await cut.FindAll("li.quasar-reorder-item")[1].TriggerEventAsync("ondrop", new DragEventArgs());
 
-        Assert.Single(moved);
+        Assert.Equal(new QuasarReorderEventArgs(0, 1), Assert.Single(moved));
     }
 
     // ----- C-F5 / extra attributes: Tabs still draws extras on its container, ahead of the kit's own attributes -----

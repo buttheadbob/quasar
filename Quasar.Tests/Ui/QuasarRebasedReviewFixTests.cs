@@ -15,7 +15,7 @@ using Xunit;
 
 namespace Quasar.Tests.Ui;
 
-/// <summary>Regression tests for the fixes made after the final code and security review of the rebased branch.</summary>
+/// <summary>Regression tests for the kit's native controls.</summary>
 public sealed class QuasarRebasedReviewFixTests
 {
     private sealed record Server(string Name, int Load, DateTime Seen);
@@ -44,7 +44,7 @@ public sealed class QuasarRebasedReviewFixTests
         return context;
     }
 
-    // ----- CSV export (security F1, F2) -----
+    // ----- CSV export -----
 
     [Theory]
     [InlineData("x;=1+1", "\"x;'=1+1\"")]
@@ -67,7 +67,7 @@ public sealed class QuasarRebasedReviewFixTests
     public void ACsvFileNameLosesInvisibleFormatCharacters(string requested, string expected) =>
         Assert.Equal(expected, QuasarCsv.FileName(requested));
 
-    // ----- Row attributes (security F3, F4; code L10) -----
+    // ----- Row attributes -----
 
     [Theory]
     [InlineData("background")]
@@ -117,7 +117,7 @@ public sealed class QuasarRebasedReviewFixTests
         Assert.Contains(capture.Messages, message => message.Contains("RowAttributes cannot set 'aria-expanded' (it is not valid on a row of a table", StringComparison.Ordinal));
     }
 
-    // ----- QuasarWarnings (code L3, security N6) -----
+    // ----- QuasarWarnings -----
 
     private static (QuasarLogCapture Provider, FakeTimeProvider Time, ServiceProvider Services) Logging()
     {
@@ -176,7 +176,7 @@ public sealed class QuasarRebasedReviewFixTests
         Assert.False(warnings.Claim("rf1-kind-0", "k"));
     }
 
-    // ----- QuasarCombobox (code M3) -----
+    // ----- QuasarCombobox -----
 
     [Fact]
     public void AComboboxShowsItsValueWhenTheOptionsArriveAfterIt()
@@ -217,7 +217,7 @@ public sealed class QuasarRebasedReviewFixTests
         Assert.Equal("Al", cut.Find("input").GetAttribute("value"));
     }
 
-    // ----- Feedback (code m4, N2, N5) -----
+    // ----- Feedback -----
 
     [Theory]
     [InlineData(double.NaN)]
@@ -273,7 +273,7 @@ public sealed class QuasarRebasedReviewFixTests
         Assert.Equal("Preparing runtime", loader.Find("progress").GetAttribute("aria-label"));
     }
 
-    // ----- Forms (code L13, L14, m5, m6, L12, N1) -----
+    // ----- Forms -----
 
     [Theory]
     [InlineData(10_000_000L, "10 MB")]
@@ -331,7 +331,9 @@ public sealed class QuasarRebasedReviewFixTests
         await cut.WaitForAssertionAsync(() => Assert.Contains(context.JSInterop.Invocations, call => call.Identifier == "quasarUi.focus"));
         Assert.Empty(cut.FindAll(".quasar-input-action.is-clear"));
 
-        // The cancelled call is caught in the field, so nothing reaches the renderer as an unhandled failure.
+        // The cancelled call is caught in the field, so nothing reaches the renderer as an unhandled failure. The check runs
+        // after a drain, so an escape that arrives through a later dispatcher turn is seen too.
+        await QuasarFieldClock.DrainAsync(cut);
         Assert.False(context.Renderer.UnhandledException.IsCompleted, "The cancelled focus call escaped the field.");
     }
 
@@ -387,10 +389,12 @@ public sealed class QuasarRebasedReviewFixTests
 
         await cut.Find(".quasar-toggle-group").KeyDownAsync(new KeyboardEventArgs { Key = "ArrowRight" });
 
+        // The injected fault was reached: the move asked the script to focus the chosen button.
+        Assert.Contains(context.JSInterop.Invocations, call => call.Identifier.EndsWith("focus", StringComparison.OrdinalIgnoreCase));
         Assert.Equal("b", value);
     }
 
-    // ----- Navigation (code L2, L17) -----
+    // ----- Navigation -----
 
     private static DotNetObjectReference<QuasarOpenObserver> TheObserver(BunitContext context) =>
         (DotNetObjectReference<QuasarOpenObserver>)context.JSInterop.Invocations
@@ -511,7 +515,7 @@ public sealed class QuasarRebasedReviewFixTests
         Assert.Equal("Page 4", cut.Find("button[aria-current=page]").GetAttribute("aria-label"));
     }
 
-    // ----- Tables (code L1/F6, L4, L5, L6, L7, L8, L9, m3; security N4) -----
+    // ----- Tables -----
 
     [Fact]
     public async Task ATableRemovedWhileItReadsItsSavedViewAsksTheServerForNothing()
@@ -625,7 +629,7 @@ public sealed class QuasarRebasedReviewFixTests
         Assert.Equal(remove ? rulesBefore : rulesBefore + 1, Volatile.Read(ref rules));
     }
 
-    private static Task ValidateAsync(IRenderedComponent<Toggle> host, QuasarForm form) =>
+    private static Task<bool?> ValidateAsync(IRenderedComponent<Toggle> host, QuasarForm form) =>
         host.InvokeAsync(() => form.ValidateAsync());
 
     // Draws its content while Show is true; set it false and the content is removed (and disposed) as a page would remove it.
@@ -712,12 +716,17 @@ public sealed class QuasarRebasedReviewFixTests
             .Add(x => x.HeaderContent, Columns(Col(s => s.Name))));
         await cut.WaitForAssertionAsync(() => Assert.Contains(context.JSInterop.Invocations, call => call.Identifier == "quasarUi.windows.attach"));
 
+        // The positive control: while the grid is virtualized, the same report moves the window.
+        var before = cut.Instance.Window.First;
+        await cut.InvokeAsync(() => cut.Instance.HandleScrollAsync(4000, 400));
+        Assert.NotEqual(before, cut.Instance.Window.First);
+
         cut.Render(p => p.Add(x => x.Virtualize, false));
 
         await cut.WaitForAssertionAsync(() => Assert.Contains(context.JSInterop.Invocations, call => call.Identifier == "quasarUi.windows.detach"));
-        var first = cut.Instance.Window.First;
+        var after = cut.Instance.Window.First;
         await cut.InvokeAsync(() => cut.Instance.HandleScrollAsync(4000, 400));
-        Assert.Equal(first, cut.Instance.Window.First);
+        Assert.Equal(after, cut.Instance.Window.First);
     }
 
     [Fact]
@@ -801,7 +810,7 @@ public sealed class QuasarRebasedReviewFixTests
         await cut.WaitForAssertionAsync(() => Assert.Equal(2, MixedCalls()));
     }
 
-    // ----- Test doubles (code L20) -----
+    // ----- Test doubles -----
 
     private sealed class Probe : ComponentBase;
 

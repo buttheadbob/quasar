@@ -203,6 +203,8 @@ else
         await RefreshAsync();
         if (_selection is { IsCancellationRequested: false } selection && _poll is null) _poll = PollAsync(selection.Token);
     }
+    // Any failure of a read (a failed call, or a response that is empty or does not deserialize) is shown on the page,
+    // so the poll keeps running and nothing escapes to the renderer or, later, to the code that awaits the poll.
     private async Task RefreshAsync()
     {
         if (_selection is not { } selection) return;
@@ -216,9 +218,9 @@ else
             Cluster = dashboard; _error = null;
         }
         catch (OperationCanceledException) when (selection.IsCancellationRequested) { return; }
-        catch (JSException error)
+        catch (Exception error)
         {
-            if (Current()) { Cluster = null; _runtime = null; _error = error.Message; GatewayAvailabilityChanged(false); }
+            if (Current()) { Cluster = null; _runtime = null; _error = FailureText(error); GatewayAvailabilityChanged(false); }
             return;
         }
         try
@@ -227,11 +229,14 @@ else
             if (Current()) { _runtime = runtime; _runtimeError = null; GatewayAvailabilityChanged(runtime.Capabilities is not null); }
         }
         catch (OperationCanceledException) when (selection.IsCancellationRequested) { /* the page moved on */ }
-        catch (JSException error)
+        catch (Exception error)
         {
-            if (Current()) { _runtime = null; _runtimeError = error.Message; GatewayAvailabilityChanged(false); }
+            if (Current()) { _runtime = null; _runtimeError = FailureText(error); GatewayAvailabilityChanged(false); }
         }
     }
+    // A failed browser call shows its message; any other failure (for example an answer that cannot be read) shows its kind.
+    private static string FailureText(Exception error) => error is JSException ? error.Message : error.GetType().Name;
+
     private async Task PollAsync(CancellationToken token)
     {
         try

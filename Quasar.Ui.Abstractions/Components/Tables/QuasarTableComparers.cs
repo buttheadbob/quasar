@@ -23,9 +23,12 @@ internal sealed class QuasarNullsLastComparer : IComparer<object?>
         return _descending ? -result : result;
     }
 
-    // One total order, so a column that mixes types gives the same rows however its rows arrive. Values are ranked first:
-    // numbers (of any numeric type, compared as numbers), then text, then other values that can be compared (grouped by
-    // type, and compared within a type), then values with no order of their own (by their text form).
+    // One total order within one kind of value, so a column that mixes types gives the same rows however its rows arrive.
+    // Values are ranked first: numbers (of any numeric type, compared as numbers), then text, then other values that can be
+    // compared (grouped by type, and compared within a type), then values with no order of their own (by their text form).
+    // Two integers compare exactly and an integer with a floating point value compares as double, so a column that mixes a
+    // 64-bit integer above 2^53 with a double holding the same number gives a tie that is not transitive; such a column
+    // sorts in an order that is only unspecified, and nothing is compared wrongly within one numeric type.
     private static int CompareValues(object x, object y)
     {
         var rankX = RankOf(x);

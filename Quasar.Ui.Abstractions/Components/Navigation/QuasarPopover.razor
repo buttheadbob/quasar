@@ -123,7 +123,7 @@
             foreach (var (key, value) in AdditionalAttributes)
             {
                 if (string.Equals(key, "style", StringComparison.OrdinalIgnoreCase))
-                    extraStyle = value as string;
+                    extraStyle = value?.ToString();
                 else
                     rest[key] = value;
             }
@@ -135,11 +135,32 @@
             : $"anchor-name:{AnchorName}";
     }
 
-    private string PanelStyle => "position-anchor:" + AnchorName + QuasarPlacementCss.Style(Placement, Align);
+    // Built when the placement or the alignment changes, not on every render.
+    private string? _panelStyle;
+    private QuasarPlacement _panelPlacement;
+    private QuasarAlign _panelAlign;
 
-    private string PopoverId => $"quasar-popover-{_id}";
+    private string PanelStyle
+    {
+        get
+        {
+            if (_panelStyle is null || _panelPlacement != Placement || _panelAlign != Align)
+            {
+                _panelPlacement = Placement;
+                _panelAlign = Align;
+                _panelStyle = "position-anchor:" + AnchorName + QuasarPlacementCss.Style(Placement, Align);
+            }
 
-    private string AnchorName => $"--quasar-popover-{_id}";
+            return _panelStyle;
+        }
+    }
+
+    private string? _popoverId;
+    private string? _anchorName;
+
+    private string PopoverId => _popoverId ??= $"quasar-popover-{_id}";
+
+    private string AnchorName => _anchorName ??= $"--quasar-popover-{_id}";
 
     /// <inheritdoc />
     protected override void OnParametersSet()

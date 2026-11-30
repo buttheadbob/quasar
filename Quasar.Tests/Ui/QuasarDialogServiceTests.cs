@@ -1,3 +1,4 @@
+using System.Reflection;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
 using Quasar.Client.Ui.Dialogs;
@@ -57,6 +58,58 @@ public sealed class QuasarDialogServiceTests
         service.Dispose();
 
         Assert.Throws<ObjectDisposedException>(() => service.Show<TestDialog>());
+    }
+
+    [Fact]
+    public async Task AHostMountedAfterDisposeIsIgnored()
+    {
+        var service = CreateDisposedService();
+        service.HostMounted();
+
+        var hostCount = TestMembers.Field(typeof(QuasarDialogService), "_hostCount", BindingFlags.NonPublic | BindingFlags.Instance);
+        Assert.Equal(0, (int)hostCount.GetValue(service)!);
+        var error = await Assert.ThrowsAsync<ObjectDisposedException>(() => ShowAfterDisposeAsync(service));
+        Assert.NotNull(error);
+    }
+
+    // A service that is already disposed, so the contract can be exercised without an analyser flag on a local use.
+    private static QuasarDialogService CreateDisposedService()
+    {
+        var service = new QuasarDialogService();
+        service.Dispose();
+        return service;
+    }
+
+    private static Task<IQuasarDialogReference> ShowAfterDisposeAsync(QuasarDialogService service) => service.ShowAsync<TestDialog>();
+
+    [Fact]
+    public async Task ShowRacingDisposeLeavesNoEntryAndEachCallEitherShowsOrRefuses()
+    {
+        using var service = new QuasarDialogService();
+        service.HostMounted();
+        var shown = 0;
+        var refused = 0;
+        var show = Task.Run(async () =>
+        {
+            for (var i = 0; i < 200; i++)
+            {
+                try
+                {
+                    await service.ShowAsync<TestDialog>("Concurrent");
+                    Interlocked.Increment(ref shown);
+                }
+                catch (ObjectDisposedException)
+                {
+                    Interlocked.Increment(ref refused);
+                }
+            }
+        });
+        var dispose = Task.Run(service.Dispose);
+
+        await Task.WhenAll(show, dispose);
+
+        Assert.Equal(200, Volatile.Read(ref shown) + Volatile.Read(ref refused));
+        Assert.Empty(service.Entries);
     }
 
     [Fact]
@@ -420,15 +473,15 @@ public sealed class QuasarDialogServiceTests
         Assert.Equal("recorded", result.Data);
     }
 
-    // Decision 18: a dialog asked for while no host is mounted is not shown. It completes as Cancelled at once and a warning
+    // A dialog asked for while no host is mounted is not shown. It completes as Cancelled at once and a warning
     // says why.
     [Fact]
     public async Task ADialogWithNoHostCompletesAsCancelledAndLogsAWarning()
     {
-        var logger = new ListLogger();
+        var logger = new ListLogger<QuasarDialogService>();
         using var service = new QuasarDialogService(null, logger);
 
-        var shown = service.Show<TestDialog>("No host");
+        var shown = QuasarDialogTestHelpers.ShowWithoutAwaiting<TestDialog>(service, "No host");
         var shownAsync = await service.ShowAsync<TestDialog>("No host either");
 
         Assert.Empty(service.Entries);
@@ -446,7 +499,7 @@ public sealed class QuasarDialogServiceTests
     [Fact]
     public void ADialogWithAHostIsOpenedAndLogsNothing()
     {
-        var logger = new ListLogger();
+        var logger = new ListLogger<QuasarDialogService>();
         using var service = new QuasarDialogService(null, logger);
         service.HostMounted();
 
@@ -474,7 +527,7 @@ public sealed class QuasarDialogServiceTests
     public async Task ClosingADialogThatNeverOpenedKeepsItsCancelledResult()
     {
         using var service = new QuasarDialogService();
-        var reference = service.Show<TestDialog>();
+        var reference = QuasarDialogTestHelpers.ShowWithoutAwaiting<TestDialog>(service, null);
 
         reference.Close(QuasarDialogResult.Ok("late"));
         reference.Cancel();
@@ -486,15 +539,6 @@ public sealed class QuasarDialogServiceTests
     }
 
     [Fact]
-    public void HostMountedAfterDisposeIsIgnored()
-    {
-        var service = new QuasarDialogService();
-        service.Dispose();
-
-        service.HostMounted();
-    }
-
-    [Fact]
     public async Task MessageBoxRejectsNullMessage()
     {
         using var service = new QuasarDialogService();
@@ -502,18 +546,6 @@ public sealed class QuasarDialogServiceTests
 
         await Assert.ThrowsAsync<ArgumentNullException>(() =>
             service.ShowMessageBoxAsync("Question", null!));
-    }
-
-    private sealed class ListLogger : ILogger<QuasarDialogService>
-    {
-        public List<(LogLevel Level, string Text)> Entries { get; } = [];
-
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-            Entries.Add((logLevel, formatter(state, exception)));
     }
 
     private sealed class TestDialog : IComponent

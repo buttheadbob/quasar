@@ -12,7 +12,7 @@ using HostApp = Host::Quasar.Host;
 
 namespace Quasar.Tests;
 
-// SE-1988: a restore of backup 6fd37907 brought back the game version saved with it (DS 1.211.018) over the
+// A restore of backup 6fd37907 brought back the game version saved with it (DS 1.211.018) over the
 // 1.211.019 freeze, and left the cluster shutdown_unverified, so the deploy after it could not run until a manual
 // start. A restore now keeps the current freeze unless asked otherwise, and one of a cleanly stopped backup leaves
 // the cluster as cleanly down as the backup was.

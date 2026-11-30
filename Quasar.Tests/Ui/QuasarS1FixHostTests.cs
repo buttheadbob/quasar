@@ -11,7 +11,7 @@ using Xunit;
 
 namespace Quasar.Tests.Ui;
 
-// Fixes from the deep-review-3 pass S1-H: the dialog service with no host, the recording dialog service's host contract,
+// Tests for the dialog service with no host, the recording dialog service's host contract,
 // a nameless toast action, and the shell script's drawer close.
 public sealed class QuasarS1FixHostTests
 {
@@ -32,20 +32,27 @@ public sealed class QuasarS1FixHostTests
     {
     }
 
+    private static readonly Func<QuasarDialogService, IQuasarDialogReference> OpenWithoutAwaiting = static service =>
+    {
+        // A method group is converted, not invoked, so this is the synchronous Show itself.
+        Func<string?, QuasarDialogParameters?, QuasarDialogOptions?, CancellationToken, IQuasarDialogReference> show = service.Show<SomeComponent>;
+        return show("Title", null, null, CancellationToken.None);
+    };
+
     [Fact]
     public async Task ADialogAskedForWithNoHostCompletesAsCancelledAndLogsAWarning()
     {
         var logger = new ListLogger();
         using var service = new QuasarDialogService(null, logger);
 
-        var reference = service.Show<SomeComponent>("Title");
+        var reference = OpenWithoutAwaiting(service);
         var asyncReference = await service.ShowAsync<SomeComponent>("Title");
 
         Assert.True((await reference.Result.WaitAsync(TimeSpan.FromSeconds(5))).Canceled);
         Assert.True((await asyncReference.Result.WaitAsync(TimeSpan.FromSeconds(5))).Canceled);
         Assert.Empty(service.Entries);
         Assert.Equal(2, logger.Entries.Count);
-        Assert.All(logger.Entries, entry => Assert.StartsWith("Warning: ", entry));
+        Assert.All(logger.Entries, entry => Assert.StartsWith("Warning: ", entry, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -71,7 +78,7 @@ public sealed class QuasarS1FixHostTests
 
         var result = await dialogs.Shown[0].Reference.Result.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.False(result.Canceled);
-        Assert.Equal(false, result.Data);
+        Assert.False(Assert.IsType<bool>(result.Data));
 
         dialogs.MessageBoxAnswer = null;
         Assert.Null(await dialogs.ShowMessageBoxAsync("Sure?", "Delete it?"));
@@ -79,14 +86,14 @@ public sealed class QuasarS1FixHostTests
     }
 
     [Fact]
-    public async Task ARecordedMessageBoxWithABadArgumentFaultsTheReturnedTask()
+    public void ARecordedMessageBoxWithABadArgumentFaultsTheReturnedTask()
     {
         var dialogs = new QuasarRecordingDialogService();
 
         var task = dialogs.ShowMessageBoxAsync(" ", "Message");
 
         Assert.True(task.IsFaulted);
-        await Assert.ThrowsAsync<ArgumentException>(() => task);
+        Assert.IsType<ArgumentException>(task.Exception!.GetBaseException());
         Assert.Empty(dialogs.Shown);
     }
 
@@ -120,13 +127,16 @@ public sealed class QuasarS1FixHostTests
         context.Services.Replace(ServiceDescriptor.Singleton(service));
         context.Services.Replace(ServiceDescriptor.Singleton<IQuasarToastService>(service));
 
-        var cut = context.Render<QuasarToastItem>(parameters => parameters.Add(p => p.Toast, toast));
+        using var cut = context.Render<QuasarToastItem>(parameters => parameters.Add(p => p.Toast, toast));
 
         Assert.DoesNotContain("quasar-toast-action", cut.Markup, StringComparison.Ordinal);
     }
 
+    // A script pin: it proves the shell script compares the path before it closes the overlay drawers, not that the comparison
+    // holds in a browser. The browser harness follows a link and sees the drawer close; it does not check that a page which
+    // only changes its query or hash keeps the drawer open.
     [Fact]
-    public async Task TheShellClosesOverlayDrawersOnlyWhenThePathChanges()
+    public async Task TheShellScriptPinsThePathComparisonBeforeItClosesOverlayDrawers()
     {
         var script = await QuasarSourceText.ReadStrippedAsync("Quasar", "wwwroot", "quasar-sdk.js");
 

@@ -52,7 +52,15 @@
                                 @foreach (var run in GroupHeadings())
                                 {
                                     @* A part of a group whose columns a narrow screen hides carries their class and goes with them. *@
-                                    <th @attributes="QuasarAttributes.WithoutNames(run.Attributes, GroupOwnedNames)" scope="colgroup" colspan="@run.Count" class="@GroupHeadingClass(run.Priority) @QuasarAttributes.Text(run.Attributes, "class")">@if (run.ShowsTitle) { @run.Title } else if (run.Title is not null) { <span class="quasar-sr-only">@run.Title</span> }</th>
+                                    @if (run.Title is null)
+                                    {
+                                        @* The columns outside every group have no heading to give: a cell with no content, not a heading with no name. *@
+                                        <td colspan="@run.Count" class="@GroupHeadingClass(run.Priority)"></td>
+                                    }
+                                    else
+                                    {
+                                        <th @attributes="QuasarAttributes.WithoutNames(run.Attributes, GroupOwnedNames)" scope="colgroup" colspan="@run.Count" class="@GroupHeadingClass(run.Priority) @QuasarAttributes.Text(run.Attributes, "class")">@if (run.ShowsTitle) { @run.Title } else { <span class="quasar-sr-only">@run.Title</span> }</th>
+                                    }
                                 }
                             </tr>
                         }
@@ -66,7 +74,7 @@
                                         <input type="checkbox"
                                                id="@_selectAllId"
                                                aria-label="@SelectAllLabel"
-                                               checked="@(PageSelectionState == "all")"
+                                               checked="@(DrawnPageSelectionState == "all")"
                                                @onchange="args => SelectPageAsync(args.Value is true)" />
                                     }
                                     else
@@ -96,6 +104,7 @@
                         @if (Rich is { Windowed: true } grid)
                         {
                             BeginRowKeys();
+                            BeginRowControls();
                             @* Only the rows in view are drawn, between two spacers that stand in for the rest. *@
                             <tr class="quasar-window-spacer" aria-hidden="true"><td colspan="@ColumnSpan" style="height:@Px(grid.Window.Before)"></td></tr>
                             @for (var position = grid.Window.First; position <= grid.Window.Last; position++)
@@ -103,8 +112,9 @@
                                 var rowIndex = position;
                                 @if (grid.TryWindowItem(rowIndex, out var windowItem))
                                 {
-                                    var windowSelected = IsSelected(windowItem);
-                                    var windowKey = KeyOf(windowItem, rowIndex);
+                                    var windowRawKey = RawKeyOf(windowItem);
+                                    var windowSelected = IsSelected(windowItem, windowRawKey);
+                                    var windowKey = KeyFor(windowRawKey, rowIndex);
                                     <tr @key="windowKey"
                                         data-quasar-win-index="@rowIndex"
                                         aria-rowindex="@(rowIndex + 1 + HeaderRowCount)"
@@ -136,11 +146,13 @@
                         {
                             string? previousGroup = null;
                             BeginRowKeys();
+                            BeginRowControls();
                             @for (var index = 0; index < _items.Count; index++)
                             {
                                 var item = _items[index];
-                                var key = KeyOf(item, index);
-                                var selected = IsSelected(item);
+                                var rawKey = RawKeyOf(item);
+                                var key = KeyFor(rawKey, index);
+                                var selected = IsSelected(item, rawKey);
                                 var expanded = DetailTemplate is not null && IsExpanded?.Invoke(item) == true;
                                 @if (Rich?.GroupBy is { } groupBy)
                                 {
@@ -175,12 +187,6 @@
                                 }
                             }
                         }
-                    }
-                    else if (_items.Count > 0)
-                    {
-                        // Rows with no way to draw their cells: no RowTemplate, and not every column has a cell.
-                        Warnings.Once("no-cells",
-                            "Quasar " + Warnings.Category + ": the table has rows but nothing draws their cells, so its body is empty. Give the table a RowTemplate, or give every column a Property, CellText or CellTemplate.");
                     }
                 </tbody>
 
@@ -254,6 +260,93 @@
 </div>
 
 @code {
+    // The handlers of the selection box and the two move buttons of the rows the last render drew, by row key, kept the way the
+    // other row handlers are: a row with a usable key (the text KeyFor gave) keeps them while it is drawn and each finds the row
+    // by its key when the event comes. A render forgets the controls of rows the render before it did not draw.
+    private sealed class RowControls
+    {
+        internal int Pass;
+        internal EventCallback<ChangeEventArgs>? Select;
+        internal EventCallback<MouseEventArgs>? Up;
+        internal EventCallback<MouseEventArgs>? Down;
+    }
+
+    private readonly Dictionary<string, RowControls> _rowControls = new(StringComparer.Ordinal);
+    private readonly List<string> _unusedControlKeys = [];
+    private int _controlPass;
+
+    private void BeginRowControls()
+    {
+        if (_rowControls.Count > 0)
+        {
+            _unusedControlKeys.Clear();
+            foreach (var (rowKey, controls) in _rowControls)
+            {
+                if (controls.Pass != _controlPass)
+                    _unusedControlKeys.Add(rowKey);
+            }
+
+            foreach (var rowKey in _unusedControlKeys)
+                _rowControls.Remove(rowKey);
+        }
+
+        _controlPass++;
+    }
+
+    private RowControls ControlsFor(string rowKey)
+    {
+        if (!_rowControls.TryGetValue(rowKey, out var controls))
+            _rowControls[rowKey] = controls = new RowControls();
+
+        controls.Pass = _controlPass;
+        return controls;
+    }
+
+    private EventCallback<ChangeEventArgs> SelectHandler(T item, object? key)
+    {
+        if (key is string text)
+            return ControlsFor(text).Select ??= EventCallback.Factory.Create<ChangeEventArgs>(this, args => SelectRowByKeyAsync(text, args));
+
+        return EventCallback.Factory.Create<ChangeEventArgs>(this, args => SelectRowAsync(item, SelectionMode == QuasarTableSelectionMode.Single || args.Value is true));
+    }
+
+    // The row the table shows now for the key is selected. A row that is gone is not selected, but a row that was selected can still
+    // be unselected by its key.
+    private Task SelectRowByKeyAsync(string key, ChangeEventArgs args)
+    {
+        var selected = SelectionMode == QuasarTableSelectionMode.Single || args.Value is true;
+        if (TryCurrentRow(key, out var current))
+            return SelectRowAsync(current, selected);
+
+        return !selected && _selected.TryGetValue(key, out var kept) ? SelectRowAsync(kept, false) : Task.CompletedTask;
+    }
+
+    private EventCallback<MouseEventArgs> MoveHandler(T item, object? key, int position, int step)
+    {
+        var up = step < 0;
+        if (key is string text)
+        {
+            var controls = ControlsFor(text);
+            return up
+                ? controls.Up ??= EventCallback.Factory.Create<MouseEventArgs>(this, () => MoveRowByKeyAsync(text, -1))
+                : controls.Down ??= EventCallback.Factory.Create<MouseEventArgs>(this, () => MoveRowByKeyAsync(text, 1));
+        }
+
+        return EventCallback.Factory.Create<MouseEventArgs>(this, () => Rich is { } grid
+            ? grid.MoveRowAsync(position, position + step, item, up ? RowUp : RowDown)
+            : Task.CompletedTask);
+    }
+
+    // The row moves from the place it holds now, so a handler kept from an earlier render never moves a row that has since moved.
+    private Task MoveRowByKeyAsync(string key, int step)
+    {
+        if (Rich is not { } grid || !TryCurrentIndex(key, out var local))
+            return Task.CompletedTask;
+
+        var position = grid.RowPosition(local);
+        return grid.MoveRowAsync(position, position + step, _items[local], step < 0 ? RowUp : RowDown);
+    }
+
     // The cells of one row. The row element itself sits in the loops above, so its key is matched among its siblings.
     private RenderFragment RowCells(T item, bool selected, int index, object? key) => @<text>
         @if (SelectionMode != QuasarTableSelectionMode.None)
@@ -264,7 +357,7 @@
                        aria-label="@(RowLabel is null ? SelectRowLabel : $"{SelectRowLabel} {RowLabel(item)}")"
                        checked="@selected"
                        @onclick:stopPropagation="true"
-                       @onchange="args => SelectRowAsync(item, SelectionMode == QuasarTableSelectionMode.Single || args.Value is true)" />
+                       @onchange="SelectHandler(item, key)" />
             </td>
         }
 
@@ -272,24 +365,26 @@
         {
             var position = grid.RowPosition(index);
             var name = RowLabel?.Invoke(item) ?? "row";
+            var moveUp = grid.MoveUpText(name);
+            var moveDown = grid.MoveDownText(name);
             <td class="quasar-table-handle">
                 <span class="quasar-table-grip" draggable="@(grid.CanMoveRows ? "true" : "false")" aria-hidden="true"
                       title="@(grid.CanMoveRows ? RowMoveHint : grid.RowReorderBlockedLabel)"
                       @ondragstart="grid.RowDragStartHandler(index, item, key)" @ondragend="grid.RowDragEndHandler"><QuasarIcon Icon="@QuasarIcons.DragIndicator" /></span>
                 <button type="button" id="@grid.RowButtonId(position, "up")" class="quasar-icon-button quasar-table-move"
-                        title="@(grid.CanMoveRows ? grid.MoveUpText(name) : grid.RowReorderBlockedLabel)"
-                        aria-label="@grid.MoveUpText(name)"
+                        title="@(grid.CanMoveRows ? moveUp : grid.RowReorderBlockedLabel)"
+                        aria-label="@moveUp"
                         disabled="@(!grid.CanMoveRows || position == 0)"
                         @onclick:stopPropagation="true"
-                        @onclick="() => grid.MoveRowAsync(position, position - 1, item, RowUp)">
+                        @onclick="MoveHandler(item, key, position, -1)">
                     <QuasarIcon Icon="@QuasarIcons.ArrowUpward" />
                 </button>
                 <button type="button" id="@grid.RowButtonId(position, "down")" class="quasar-icon-button quasar-table-move"
-                        title="@(grid.CanMoveRows ? grid.MoveDownText(name) : grid.RowReorderBlockedLabel)"
-                        aria-label="@grid.MoveDownText(name)"
+                        title="@(grid.CanMoveRows ? moveDown : grid.RowReorderBlockedLabel)"
+                        aria-label="@moveDown"
                         disabled="@(!grid.CanMoveRows || position >= _totalItems - 1)"
                         @onclick:stopPropagation="true"
-                        @onclick="() => grid.MoveRowAsync(position, position + 1, item, RowDown)">
+                        @onclick="MoveHandler(item, key, position, 1)">
                     <QuasarIcon Icon="@QuasarIcons.ArrowDownward" />
                 </button>
             </td>
@@ -349,7 +444,20 @@
     private RenderFragment OwnedCells(T item) => @<text>
         @foreach (var column in _ordered)
         {
-            <td @attributes="CellAttributesFor(column, item)" @key="column" class="@column.AlignClass @(Rich?.ChangedClass(item, column)) @CellClassFor(column, item)" data-label="@column.Title" hidden="@_hiddenView.Contains(column.ViewName)">@column.Cell!(item)</td>
+            <td @attributes="CellAttributesFor(column, item)" @key="column" class="@CellClassOf(column, item)" data-label="@column.Title" hidden="@_hiddenView.Contains(column.ViewName)">@column.Cell!(item)</td>
         }
     </text>;
+
+    // The class of a body cell: the column's alignment, plus the cell's own classes when it has any. Without those the
+    // alignment alone is the class text, so a table of many rows builds no string for a cell on each render. A column
+    // without an alignment has no class attribute.
+    private string? CellClassOf(QuasarTableColumnInfo<T> column, T item)
+    {
+        var changed = Rich?.ChangedClass(item, column);
+        var extra = CellClassFor(column, item);
+        if (string.IsNullOrEmpty(changed) && string.IsNullOrEmpty(extra))
+            return column.AlignClass;
+
+        return $"{column.AlignClass} {changed} {extra}";
+    }
 }

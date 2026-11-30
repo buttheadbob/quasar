@@ -72,8 +72,9 @@
     [Parameter] public EventCallback<int> PageChanged { get; set; }
 
     /// <summary>
-    /// The page sizes to offer in a "rows per page" list. The list is drawn only when it has more than one entry and
-    /// <see cref="PageSizeChanged"/> has a handler.
+    /// The page sizes to offer in a "rows per page" list. A value below 1 is left out, and the size in use is added when
+    /// it is not in the list, so the list always shows the size the pager is on. The list is drawn only when it has more
+    /// than one entry and <see cref="PageSizeChanged"/> has a handler.
     /// </summary>
     [Parameter] public IReadOnlyList<int>? PageSizeOptions { get; set; }
 
@@ -83,10 +84,15 @@
     /// <summary>Raised with the new size when the user picks another page size.</summary>
     [Parameter] public EventCallback<int> PageSizeChanged { get; set; }
 
-    // The texts of the options and of the size in use, made when the options or the size change and not on every render.
+    // The texts of the sizes on offer and of the size in use. The list holds the options that are positive and distinct,
+    // plus the size in use, sorted, as the table's own list does: a page that uses the pager on its own still sees the
+    // size it is on, and cannot report a size of 0. Built again only when the options or the size change, and the option
+    // values are compared too, so a list changed in place is seen.
     private string[] _optionTexts = [];
+    private int[] _optionValues = [];
+    private int[] _optionsRaw = [];
     private IReadOnlyList<int>? _optionsFor;
-    private int _optionsCount;
+    private int _optionsSize = int.MinValue;
     private int _sizeFor = -1;
     private string _sizeText = string.Empty;
 
@@ -94,16 +100,9 @@
     protected override void OnParametersSet()
     {
         var options = PageSizeOptions;
-        if (!ReferenceEquals(options, _optionsFor) || (options?.Count ?? 0) != _optionsCount)
-        {
-            _optionsFor = options;
-            _optionsCount = options?.Count ?? 0;
-            var texts = new string[_optionsCount];
-            for (var index = 0; index < texts.Length; index++)
-                texts[index] = options![index].ToString(CultureInfo.InvariantCulture);
-
-            _optionTexts = texts;
-        }
+        var size = Math.Max(1, PageSize);
+        if (!OptionsUnchanged(options, size))
+            BuildChoices(options, size);
 
         if (PageSize != _sizeFor)
         {
@@ -112,10 +111,56 @@
         }
     }
 
-    private bool ShowsPageSize => PageSizeOptions is { Count: > 1 } && PageSizeChanged.HasDelegate;
+    private bool OptionsUnchanged(IReadOnlyList<int>? options, int size)
+    {
+        if (!ReferenceEquals(options, _optionsFor) || size != _optionsSize)
+            return false;
+
+        var count = options?.Count ?? 0;
+        if (count != _optionsRaw.Length)
+            return false;
+
+        for (var index = 0; index < count; index++)
+        {
+            if (options![index] != _optionsRaw[index])
+                return false;
+        }
+
+        return true;
+    }
+
+    private void BuildChoices(IReadOnlyList<int>? options, int size)
+    {
+        _optionsFor = options;
+        _optionsSize = size;
+
+        var count = options?.Count ?? 0;
+        if (_optionsRaw.Length != count)
+            _optionsRaw = new int[count];
+
+        var choices = new List<int>(count + 1);
+        for (var index = 0; index < count; index++)
+        {
+            var option = options![index];
+            _optionsRaw[index] = option;
+            if (option > 0 && !choices.Contains(option))
+                choices.Add(option);
+        }
+
+        if (!choices.Contains(size))
+            choices.Add(size);
+
+        choices.Sort();
+        _optionValues = [.. choices];
+        _optionTexts = new string[_optionValues.Length];
+        for (var index = 0; index < _optionValues.Length; index++)
+            _optionTexts[index] = _optionValues[index].ToString(CultureInfo.InvariantCulture);
+    }
+
+    private bool ShowsPageSize => _optionTexts.Length > 1 && PageSizeChanged.HasDelegate;
 
     private Task OnPageSizeAsync(ChangeEventArgs args) =>
-        int.TryParse(args.Value?.ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out var size)
+        int.TryParse(args.Value?.ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out var size) && size > 0
             ? PageSizeChanged.InvokeAsync(size)
             : Task.CompletedTask;
 

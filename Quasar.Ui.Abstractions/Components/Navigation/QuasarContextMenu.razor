@@ -59,5 +59,8 @@
     [Parameter(CaptureUnmatchedValues = true)]
     public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
 
-    private string PopoverId => $"quasar-context-{_id}";
+    // Built once: it depends only on the instance id and is read on every render.
+    private string? _popoverId;
+
+    private string PopoverId => _popoverId ??= $"quasar-context-{_id}";
 }

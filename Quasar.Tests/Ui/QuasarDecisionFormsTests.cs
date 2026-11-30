@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Quasar.Tests.Ui;
 
-/// <summary>The user's decisions of 2026-11-29, part F: the form controls (6, 8, 9, 15).</summary>
+/// <summary>Tests of the form controls.</summary>
 public sealed class QuasarDecisionFormsTests
 {
     private sealed class Choice
@@ -25,7 +25,7 @@ public sealed class QuasarDecisionFormsTests
     private static IEnumerable<QuasarOption<string>> Options() =>
         [new QuasarOption<string>("a", "Alpha"), new QuasarOption<string>("b", "Beta")];
 
-    // Decision 6: the combobox joins the edit context.
+    // The combobox joins the edit context.
     [Fact]
     public async Task AComboboxWithAValueExpressionShowsTheModelsMessageAndStopsTheSubmit()
     {
@@ -76,7 +76,7 @@ public sealed class QuasarDecisionFormsTests
         Assert.Equal("Pick", cut.Find("label").TextContent.Trim());
     }
 
-    // Decision 8: ValidateAsync answers.
+    // ValidateAsync answers.
     [Fact]
     public async Task ValidateAsyncAnswersTrueForAValidFormAndFalseForAnInvalidOne()
     {
@@ -100,7 +100,7 @@ public sealed class QuasarDecisionFormsTests
         Assert.False(invalid.Instance.IsValid);
     }
 
-    // Decision 9: the inner date inputs are marked invalid with the range.
+    // The inner date inputs are marked invalid with the range.
     [Fact]
     public void TheInnerDateInputsAreMarkedInvalidWhileTheRangeIsInvalid()
     {
@@ -117,7 +117,7 @@ public sealed class QuasarDecisionFormsTests
         Assert.All(cut.FindAll("input[type=date]"), input => Assert.Null(input.GetAttribute("aria-invalid")));
     }
 
-    // Decision 15: Required on a slider fails only on the dev-set invalid value.
+    // Required on a slider fails only on the dev-set invalid value.
     [Fact]
     public async Task ARequiredSliderWithoutAnInvalidValueChecksNothing()
     {
@@ -134,7 +134,7 @@ public sealed class QuasarDecisionFormsTests
     public async Task ARequiredSliderIsInvalidOnlyWhileItStandsOnTheInvalidValue()
     {
         await using var context = Loose();
-        var value = 0.0;
+        const double value = 0.0;
         using var cut = context.Render<QuasarSlider>(p => p
             .Add(x => x.Label, "Level")
             .Add(x => x.Required, true)

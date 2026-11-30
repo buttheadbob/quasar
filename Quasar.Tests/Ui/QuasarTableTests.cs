@@ -623,6 +623,7 @@ public sealed class QuasarTableTests
     public async Task StaleLoadIsDiscarded()
     {
         var first = new TaskCompletionSource<QuasarTableData<Row>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<QuasarTableData<Row>>? current = null;
         var calls = 0;
 
         await using var context = new BunitContext();
@@ -630,9 +631,15 @@ public sealed class QuasarTableTests
             .Add(p => p.RowsPerPage, 1)
             .Add(p => p.HeaderContent, Header())
             .Add(p => p.RowTemplate, RowTemplate())
-            .Add(p => p.LoadData, async (state, _) => ++calls == 1
-                ? await first.Task.WaitAsync(CancellationToken.None)
-                : new QuasarTableData<Row>([Rows[2]], Rows.Count)));
+            .Add(p => p.LoadData, async (state, _) =>
+            {
+                var call = ++calls;
+                if (call == 1)
+                    return await first.Task.WaitAsync(CancellationToken.None);
+                if (call == 2)
+                    return new QuasarTableData<Row>([Rows[2]], Rows.Count);
+                return await (current ?? first).Task.WaitAsync(CancellationToken.None);
+            }));
 
         await cut.InvokeAsync(() => cut.Instance.ReloadAsync());
         await cut.WaitForAssertionAsync(() => Assert.Contains("Charlie", cut.Markup, StringComparison.Ordinal));
@@ -643,6 +650,15 @@ public sealed class QuasarTableTests
         await QuasarFieldClock.DrainAsync(cut);
         Assert.Contains("Charlie", cut.Markup, StringComparison.Ordinal);
         Assert.DoesNotContain("Alpha", cut.Markup, StringComparison.Ordinal);
+
+        // Control: a load that is current and finishes in the same way is shown within the same drain.
+        var third = new TaskCompletionSource<QuasarTableData<Row>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        current = third;
+        var reload = cut.InvokeAsync(async () => await cut.Instance.ReloadAsync());
+        third.SetResult(new QuasarTableData<Row>([Rows[1]], Rows.Count));
+        await reload;
+        await QuasarFieldClock.DrainAsync(cut);
+        Assert.Contains("Bravo", cut.Markup, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -706,6 +722,11 @@ public sealed class QuasarTableTests
         await QuasarFieldClock.DrainAsync(cut);
 
         Assert.Equal(1, calls);
+
+        // Control: a reload the page asks for runs the callback, and is counted within the same drain.
+        await cut.InvokeAsync(() => cut.Instance.ReloadAsync());
+        await QuasarFieldClock.DrainAsync(cut);
+        Assert.Equal(2, calls);
     }
 
     private static IRenderedComponent<QuasarTable<Row>> RenderTable(

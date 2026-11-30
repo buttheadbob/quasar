@@ -1,9 +1,10 @@
 @namespace Quasar.Ui.Components
 @inherits QuasarStyledComponent
 
-@* The extra attributes come first, so the control's own role wins; a style passed as an extra attribute is joined to the
-   column count. The status text is drawn empty first and filled on the next render, so a screen reader announces it. *@
-<div @attributes="AttributesWithoutStyle"
+@* The extra attributes come first, so the control's own role wins, whatever letter case the page used; a style passed as an
+   extra attribute is joined to the column count. The status text is drawn empty first and filled on the next render, so a
+   screen reader announces it. *@
+<div @attributes="OwnAttributes"
      class="quasar-skeleton-table @Class"
      style="@JoinStyle(OwnStyle)"
      role="status">
@@ -44,6 +45,13 @@
     // The column count first, then a style passed as an extra attribute, so the caller's style adds to it and never
     // replaces it.
     private string OwnStyle => "--quasar-skeleton-columns:" + ColumnCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    // The names the table draws itself: a page's attribute with one of them in another letter case would be drawn beside the
+    // control's own, and the browser would apply its later value over it.
+    private static readonly string[] OwnedNames = ["class", "role"];
+
+    private IReadOnlyDictionary<string, object>? OwnAttributes =>
+        QuasarAttributes.WithoutNames(AttributesWithoutStyle, OwnedNames);
 
     private int RowCount => Math.Clamp(Rows, 1, 50);
 

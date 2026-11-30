@@ -34,7 +34,10 @@ else
 
     private static readonly string[] SeverityNames = ["normal", "info", "success", "warning", "error"];
 
-    private RenderFragment Body => @<text>
+    // Created once: the fragment reads the parameters when it runs, so one delegate serves every render.
+    private RenderFragment? _body;
+
+    private RenderFragment Body => _body ??= @<text>
         @if (!string.IsNullOrWhiteSpace(Hint))
         {
             <span id="@HintId" class="quasar-input-hint">@Hint</span>
@@ -53,14 +56,14 @@ else
                 }
             </ul>
         }
-        else if (Errors.Count == 1)
+        else if (ShownErrors.Count == 1)
         {
-            <span id="@MessagesId" class="@(ShowMessages ? "quasar-input-error" : "quasar-input-error quasar-sr-only")">@Errors[0]</span>
+            <span id="@MessagesId" class="@(ShowMessages ? "quasar-input-error" : "quasar-input-error quasar-sr-only")">@ShownErrors[0]</span>
         }
-        else if (Errors.Count > 1)
+        else if (ShownErrors.Count > 1)
         {
             <ul id="@MessagesId" class="@ListClass">
-                @foreach (var error in Errors)
+                @foreach (var error in ShownErrors)
                 {
                     <li>@error</li>
                 }
@@ -124,4 +127,8 @@ else
     /// Whether the messages are drawn. When false they are hidden visually and stay in the page for screen readers.
     /// </summary>
     [Parameter] public bool ShowMessages { get; set; } = true;
+
+    // A caller that passes null for the non-nullable parameter is read as an empty list: a throw while drawing would end a
+    // Blazor Server user's circuit, and an empty list draws nothing, as the default does.
+    private IReadOnlyList<string> ShownErrors => Errors ?? Array.Empty<string>();
 }

@@ -12,14 +12,17 @@ using Xunit;
 namespace Quasar.Tests.Ui;
 
 /// <summary>
-/// Fix pass after review round C1, agent FXA (kit forms, controls, feedback, icons and styles): nested forms and the shared
+/// Regression tests for the kit forms, controls, feedback, icons and styles: nested forms and the shared
 /// edit context, the combobox's disabled current value, the calendar's clock, stale validation runs, chip selection after an
 /// in-place change, a field handed another property, the operation loader's elapsed time and NaN percent, number fields of
 /// the smaller integer types, a repeated Immediate commit, rule messages of a switch that is off, stale select positions, the
 /// date clamp while typing, the multi-select filter clock, a repeated autocomplete announcement and the icon button guard.
 /// </summary>
-public sealed class QuasarC1FixFormsTests
+public sealed partial class QuasarC1FixFormsTests
 {
+    [System.Text.RegularExpressions.GeneratedRegex("quasar-loader-[0-9a-f]{32}", System.Text.RegularExpressions.RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    private static partial System.Text.RegularExpressions.Regex LoaderIdPattern { get; }
+
     private sealed class TwoNames
     {
         [Required]
@@ -57,7 +60,7 @@ public sealed class QuasarC1FixFormsTests
         builder.CloseComponent();
     };
 
-    // A1-F1 (a): a disabled field outside an inner form, whose property has a model message, does not stop the outer submit.
+    // A disabled field outside an inner form, whose property has a model message, does not stop the outer submit.
     [Fact]
     public async Task ADisabledFieldOutsideAnInnerFormDoesNotBlockTheOuterSubmit()
     {
@@ -83,7 +86,7 @@ public sealed class QuasarC1FixFormsTests
         Assert.True(cut.Instance.IsValid);
     }
 
-    // A1-F1 (b): after a refused submit, fixing the field makes the outer form valid again without another submit.
+    // After a refused submit, fixing the field makes the outer form valid again without another submit.
     [Fact]
     public async Task TheOuterFormIsValidAgainAfterAFixWhenAnotherFieldSitsInAnInnerForm()
     {
@@ -113,7 +116,7 @@ public sealed class QuasarC1FixFormsTests
         Assert.Equal(1, submitted);
     }
 
-    // A1-F3: a stored value whose option is disabled shows its text without an error, and the form submits untouched.
+    // A stored value whose option is disabled shows its text without an error, and the form submits untouched.
     [Fact]
     public async Task AComboboxWhoseValueIsADisabledOptionIsNotAnError()
     {
@@ -142,7 +145,7 @@ public sealed class QuasarC1FixFormsTests
         Assert.Equal(0, rejected);
     }
 
-    // A1-F3: typing the text of a disabled option that is not the current value still changes nothing and is an error.
+    // Typing the text of a disabled option that is not the current value still changes nothing and is an error.
     [Fact]
     public async Task AComboboxStillRefusesTheTextOfAnotherDisabledOption()
     {
@@ -162,7 +165,7 @@ public sealed class QuasarC1FixFormsTests
         await cut.WaitForAssertionAsync(() => Assert.Contains("Choose one of the options.", cut.Markup, StringComparison.Ordinal));
     }
 
-    // A1-F4: "today" comes from the app's clock.
+    // "today" comes from the app's clock.
     [Fact]
     public async Task TheCalendarTakesTodayFromTheAppsClock()
     {
@@ -180,7 +183,7 @@ public sealed class QuasarC1FixFormsTests
         Assert.Equal("0", today.GetAttribute("tabindex"));
     }
 
-    // A1-F5: a validation still running for the old value is dropped when a control commits a new value, so its result is
+    // A validation still running for the old value is dropped when a control commits a new value, so its result is
     // never applied to the new value while ValueChanged runs.
     [Fact]
     public async Task ACommittedValueDropsTheValidationStillRunningForThePreviousValue()
@@ -214,7 +217,7 @@ public sealed class QuasarC1FixFormsTests
 
         // The positive control: the rule for the first value really was entered before it is released, so the check that its
         // result is dropped is about a result that existed.
-        await entered.Task.WaitAsync(QuasarTestWait.Gate);
+        await entered.Task.WaitAsync(QuasarTestWait.Gate, TimeProvider.System);
         gate.SetResult("Checked is not allowed.");
         await QuasarFieldClock.DrainAsync(cut);
 
@@ -229,7 +232,7 @@ public sealed class QuasarC1FixFormsTests
         Assert.DoesNotContain("Checked is not allowed.", cut.Markup, StringComparison.Ordinal);
     }
 
-    // A1-F6: a list changed in place (same list, same length) shows the new selection after the page draws again.
+    // A list changed in place (same list, same length) shows the new selection after the page draws again.
     [Fact]
     public async Task AChipGroupFollowsAListChangedInPlace()
     {
@@ -250,7 +253,7 @@ public sealed class QuasarC1FixFormsTests
         Assert.Equal("true", chips[1].GetAttribute("aria-pressed"));
     }
 
-    // A1-F7: a field handed another property (an unkeyed list that lost a row) shows that property's model messages.
+    // A field handed another property (an unkeyed list that lost a row) shows that property's model messages.
     [Fact]
     public async Task AFieldHandedAnotherPropertyShowsThatPropertysModelMessages()
     {
@@ -300,7 +303,7 @@ public sealed class QuasarC1FixFormsTests
         }
     }
 
-    // A1-F9: the elapsed time counts hours past a day.
+    // The elapsed time counts hours past a day.
     [Fact]
     public async Task TheOperationLoaderCountsHoursPastADay()
     {
@@ -319,7 +322,7 @@ public sealed class QuasarC1FixFormsTests
         Assert.Contains("Elapsed 25:00:05", cut.Markup, StringComparison.Ordinal);
     }
 
-    // A1-F10: a percent that is not a number is treated as unset.
+    // A percent that is not a number is treated as unset.
     [Theory]
     [InlineData(double.NaN)]
     [InlineData(double.PositiveInfinity)]
@@ -343,11 +346,11 @@ public sealed class QuasarC1FixFormsTests
             .Add(x => x.Title, "Backup")
             .Add(x => x.Message, "Working"));
         // Each loader draws its own id for its title; the rest of the markup is the same.
-        static string WithoutIds(string markup) => System.Text.RegularExpressions.Regex.Replace(markup, "quasar-loader-[0-9a-f]{32}", "quasar-loader-id");
+        static string WithoutIds(string markup) => LoaderIdPattern.Replace(markup, "quasar-loader-id");
         Assert.Equal(WithoutIds(unset.Markup), WithoutIds(cut.Markup));
     }
 
-    // A2-F1: text the smaller integer types cannot hold restores the last value instead of throwing.
+    // Text the smaller integer types cannot hold restores the last value instead of throwing.
     [Fact]
     public async Task NumberFieldsOfTheSmallerIntegerTypesRefuseTextTheyCannotHold()
     {
@@ -360,8 +363,8 @@ public sealed class QuasarC1FixFormsTests
         await AssertRefusedAsync<ulong>("-1");
     }
 
-    // The positive controls of the refusal test above: every type it refuses text for also commits a value it can hold, so a
-    // field that refuses everything for one of those types does not pass.
+    // The positive controls of the refusal test above: every type it refuses text for also commits a value it can hold, even
+    // with a Max the type cannot read, so a field that refuses everything for one of those types does not pass.
     [Fact]
     public async Task EveryIntegerTypeTheRefusalTestCoversCommitsAValueItCanHold()
     {
@@ -378,6 +381,7 @@ public sealed class QuasarC1FixFormsTests
         var raised = new QuasarSyncList<T>();
         await using var context = QuasarFieldClock.Context(out _);
         using var cut = context.Render<QuasarNumberField<T>>(p => p
+            .Add(x => x.Max, "abc")
             .Add(x => x.ValueChanged, EventCallback.Factory.Create<T>(this, raised.Add)));
 
         await cut.Find("input").ChangeAsync(new ChangeEventArgs { Value = text });
@@ -400,27 +404,7 @@ public sealed class QuasarC1FixFormsTests
         Assert.Equal(default(T), cut.Instance.Value);
     }
 
-    // A2-F1: a value the type can hold is committed, and a Max the type cannot read is ignored instead of throwing.
-    [Fact]
-    public async Task NumberFieldsOfTheSmallerIntegerTypesCommitTheirValues()
-    {
-        var port = new List<ushort>();
-        var small = new List<byte>();
-        await using var context = QuasarFieldClock.Context(out _);
-        using var portField = context.Render<QuasarNumberField<ushort>>(p => p
-            .Add(x => x.ValueChanged, EventCallback.Factory.Create<ushort>(this, port.Add)));
-        using var smallField = context.Render<QuasarNumberField<byte>>(p => p
-            .Add(x => x.Max, "abc")
-            .Add(x => x.ValueChanged, EventCallback.Factory.Create<byte>(this, small.Add)));
-
-        await portField.Find("input").ChangeAsync(new ChangeEventArgs { Value = "8080" });
-        await smallField.Find("input").ChangeAsync(new ChangeEventArgs { Value = "5" });
-
-        Assert.Equal(new[] { (ushort)8080 }, port);
-        Assert.Equal(new[] { (byte)5 }, small);
-    }
-
-    // A2-F2: the change event that ends an Immediate edit does not commit the same value again.
+    // The change event that ends an Immediate edit does not commit the same value again.
     [Fact]
     public async Task AnImmediateTextFieldDoesNotCommitTheSameValueTwice()
     {
@@ -450,7 +434,7 @@ public sealed class QuasarC1FixFormsTests
         Assert.Equal(1, validations);
     }
 
-    // A2-F2: the same for an Immediate slider.
+    // The same for an Immediate slider.
     [Fact]
     public async Task AnImmediateSliderDoesNotCommitTheSameValueTwice()
     {
@@ -473,7 +457,7 @@ public sealed class QuasarC1FixFormsTests
         Assert.Equal(40d, Assert.Single(values));
     }
 
-    // A2-F3: a rule's message about a switch that is off, or a rating of 0, is shown from the first render.
+    // A rule's message about a switch that is off, or a rating of 0, is shown from the first render.
     [Fact]
     public async Task RuleMessagesAboutASwitchThatIsOffOrARatingOfZeroShowAtOnce()
     {
@@ -493,7 +477,7 @@ public sealed class QuasarC1FixFormsTests
         await unrated.WaitForAssertionAsync(() => Assert.Contains("Not rated yet.", unrated.Markup, StringComparison.Ordinal));
     }
 
-    // A2-F3: the Required message of an untouched switch that is off still waits for the user.
+    // The Required message of an untouched switch that is off still waits for the user.
     [Fact]
     public async Task TheRequiredMessageOfAnUntouchedSwitchStillWaits()
     {
@@ -503,14 +487,23 @@ public sealed class QuasarC1FixFormsTests
             .Add(x => x.Required, true)
             .Add(x => x.Value, false));
 
-        await QuasarFieldClock.SettleAsync(cut);
+        await QuasarFieldClock.DrainAsync(cut);
 
         Assert.Empty(cut.Instance.Messages);
         Assert.False(cut.Instance.IsValid);
         Assert.DoesNotContain("This field is required.", cut.Markup, StringComparison.Ordinal);
+
+        // The same drain shows a rule's message about a switch that is off, so a message that arrives late would be seen.
+        using var ruled = context.Render<QuasarSwitch>(p => p
+            .Add(x => x.Label, "Accept")
+            .Add(x => x.Value, false)
+            .Add(x => x.Validation, (QuasarValidator<bool>)((value, _) => ValueTask.FromResult(
+                value ? QuasarValidationResult.Valid : QuasarValidationResult.Warning("Off: still shown.")))));
+        await QuasarFieldClock.DrainAsync(ruled);
+        Assert.Single(ruled.Instance.Messages);
     }
 
-    // A2-F4: a choice sent from a list drawn before the items changed names the value the user saw.
+    // A choice sent from a list drawn before the items changed names the value the user saw.
     [Fact]
     public async Task ASelectCommitsTheValueTheUserSawAfterTheItemsChanged()
     {
@@ -532,7 +525,7 @@ public sealed class QuasarC1FixFormsTests
         Assert.Equal(2, Assert.Single(raised));
     }
 
-    // A2-F5: a date below Min is not committed or redrawn while the user may still be typing; leaving the field raises it.
+    // A date below Min is not committed or redrawn while the user may still be typing; leaving the field raises it.
     [Fact]
     public async Task ADateBelowMinIsRaisedWhenTheEditEndsNotWhileTyping()
     {
@@ -554,7 +547,7 @@ public sealed class QuasarC1FixFormsTests
         Assert.Equal("2026-01-10", cut.Find("input").GetAttribute("value"));
     }
 
-    // A2-F5: a submit ends the edit too, so a held date below Min is submitted raised, never as typed.
+    // A submit ends the edit too, so a held date below Min is submitted raised, never as typed.
     [Fact]
     public async Task ASubmitRaisesAHeldDateBelowMin()
     {
@@ -580,28 +573,7 @@ public sealed class QuasarC1FixFormsTests
         Assert.Equal(new DateOnly(2026, 1, 10), submittedValue);
     }
 
-    // A2-F6: the multi-select filter pause runs on the app's clock.
-    [Fact]
-    public async Task TheMultiSelectFilterPauseRunsOnTheAppsClock()
-    {
-        await using var context = QuasarFieldClock.Context(out var time);
-        using var cut = context.Render<QuasarMultiSelect<string>>(p => p
-            .Add(x => x.Items, new[] { new QuasarOption<string>("a", "Alpha"), new QuasarOption<string>("b", "Beta"), new QuasarOption<string>("c", "Gamma") })
-            .Add(x => x.Filterable, true)
-            .Add(x => x.Value, (IReadOnlyList<string>)Array.Empty<string>()));
-        Assert.Equal(3, cut.FindAll(".quasar-multiselect-options input").Count);
-
-        var typing = cut.Find("input.quasar-multiselect-filter").InputAsync(new ChangeEventArgs { Value = "Beta" });
-        await QuasarFieldClock.SettleAsync(cut);
-        Assert.Equal(3, cut.FindAll(".quasar-multiselect-options input").Count);
-
-        time.Advance(TimeSpan.FromMilliseconds(150));
-        await QuasarFieldClock.SettleAsync(cut);
-        Assert.Single(cut.FindAll(".quasar-multiselect-options input"));
-        await typing;
-    }
-
-    // E1a-F9: with no search pause and a search that answers at once, the same count is announced again: the live region is
+    // With no search pause and a search that answers at once, the same count is announced again: the live region is
     // drawn empty between the two announcements.
     [Fact]
     public async Task TheSameCountIsAnnouncedAgainWhenTheSearchAnswersAtOnce()
@@ -624,7 +596,7 @@ public sealed class QuasarC1FixFormsTests
         Assert.Equal("Suggestions: 2", drawn[^1]);
     }
 
-    // E2a-F1 / SD-1: the icon button's own handler raises nothing while the button is disabled, as a stale handler id would
+    // The icon button's own handler raises nothing while the button is disabled, as a stale handler id would
     // reach it after the button was disabled.
     [Fact]
     public async Task AnIconButtonsOwnHandlerRaisesNothingWhileDisabled()

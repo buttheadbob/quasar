@@ -36,7 +36,9 @@ public sealed partial class QuasarStylesheetTests
             else if (character == '}')
                 depth--;
 
-            Assert.True(depth >= 0, $"A closing brace has no opening brace (line {line.ToString(CultureInfo.InvariantCulture)} after comments are removed).");
+            // The message is built only when the check fails, so a long file does not allocate one string per character.
+            if (depth < 0)
+                Assert.Fail($"A closing brace has no opening brace (line {line.ToString(CultureInfo.InvariantCulture)} after comments are removed).");
         }
 
         Assert.Equal(0, depth);
@@ -86,12 +88,18 @@ public sealed partial class QuasarStylesheetTests
             Assert.Contains("@container quasar-grid (min-width: " + width + ")", css, StringComparison.Ordinal);
     }
 
+    [GeneratedRegex(@"@container\s*\(", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 5000)]
+    private static partial Regex UnnamedContainerQuery { get; }
+
     [Fact]
     public async Task NoContainerQueryOfTheKitIsUnnamedSoTheGridContainerNeverAnswersIt()
     {
         var css = await CodeAsync();
 
-        Assert.DoesNotContain("@container (", css, StringComparison.Ordinal);
+        // CSS allows the space after @container to be left out, so both forms are refused; the sample shows the check sees it.
+        var unnamed = UnnamedContainerQuery;
+        Assert.True(unnamed.IsMatch("@container(min-width: 600px)"), "The unnamed form must be caught, spaced or not.");
+        Assert.False(unnamed.IsMatch(css), "An unnamed container query would answer the grid container.");
         Assert.Contains("container: quasar-activity / inline-size", css, StringComparison.Ordinal);
         Assert.Contains("container: quasar-card-cell / inline-size", css, StringComparison.Ordinal);
     }

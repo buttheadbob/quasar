@@ -14,9 +14,9 @@ using Xunit;
 namespace Quasar.Tests.Ui;
 
 /// <summary>
-/// Security test gaps found by review round C3 (ISSUES-C3 item 52), the ones that sit with the native kit's input checks:
+/// Security tests of the native kit's input checks:
 /// the address allow-list, the spreadsheet and file-name defences, forged events on locked controls, the avatar's picture
-/// address and the toast time. Fixed by agent HXB.
+/// address and the toast time.
 /// </summary>
 public sealed class QuasarC3FixHXBTests
 {
@@ -159,6 +159,12 @@ public sealed class QuasarC3FixHXBTests
             Assert.NotEqual(System.Globalization.UnicodeCategory.Format, char.GetUnicodeCategory(character));
         });
     }
+
+    [Theory]
+    [InlineData("a\\b\\..\\x:y.csv", "x_y.csv")]
+    [InlineData("../../etc/passwd", "passwd.csv")]
+    public void AFileNameIsTheSafeLastPartOfTheRequest(string requested, string expected) =>
+        Assert.Equal(expected, QuasarCsv.FileName(requested));
 
     // ---- Forged events: an input event on a locked Immediate field and a change on a read-only select ----
 

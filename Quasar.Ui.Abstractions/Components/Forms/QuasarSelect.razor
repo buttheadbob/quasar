@@ -101,17 +101,102 @@
         }
     }
 
+    // The options the ids and the groups were made from. They are compared with the options given now on every parameter set, so
+    // a list the page changed in place is noticed, and the ids and groups are made again only when the options differ.
+    private IReadOnlyList<QuasarOption<T>> _built = [];
+
     /// <inheritdoc />
     protected override void OnParametersSet()
     {
         base.OnParametersSet();
-        _options = Items as IReadOnlyList<QuasarOption<T>> ?? Items?.ToList() ?? [];
+        IReadOnlyList<QuasarOption<T>> next;
+        if (Items is IReadOnlyList<QuasarOption<T>> list)
+        {
+            // A list is copied when its content changed, so a render that is not preceded by a parameter set draws the options
+            // the ids and the groups were made from, never a list the page changed under it.
+            next = SameOptions(list, _built) ? _built : new List<QuasarOption<T>>(list);
+        }
+        else
+        {
+            // Any other sequence is copied once, and the copy is kept while the sequence holds the same options.
+            next = Items is null ? [] : CopyOf(Items, _built);
+        }
+
+        // The options the control draws from and reads a choice from: the copy it compared, never the page's live list.
+        _options = next;
+
+        if (ReferenceEquals(next, _built) || (next.Count == 0 && _built.Count == 0))
+        {
+            _built = next;
+            return;
+        }
+
+        _built = next;
         AssignIds();
+        BuildGroups();
+    }
+
+    private static bool SameOptions(IReadOnlyList<QuasarOption<T>> list, IReadOnlyList<QuasarOption<T>> built)
+    {
+        if (list.Count != built.Count)
+            return false;
+
+        for (var index = 0; index < list.Count; index++)
+        {
+            if (!EqualityComparer<QuasarOption<T>>.Default.Equals(list[index], built[index]))
+                return false;
+        }
+
+        return true;
+    }
+
+    // The options of a sequence, enumerated once. The list already kept is returned when the sequence holds the same options, so a
+    // steady render makes no copy; otherwise a new list is made.
+    private static IReadOnlyList<QuasarOption<T>> CopyOf(IEnumerable<QuasarOption<T>> items, IReadOnlyList<QuasarOption<T>>? kept)
+    {
+        List<QuasarOption<T>>? fresh = null;
+        var at = 0;
+        foreach (var option in items)
+        {
+            if (fresh is null)
+            {
+                if (kept is not null && at < kept.Count && EqualityComparer<QuasarOption<T>>.Default.Equals(kept[at], option))
+                {
+                    at++;
+                    continue;
+                }
+
+                fresh = new List<QuasarOption<T>>(at + 1);
+                for (var before = 0; before < at; before++)
+                    fresh.Add(kept![before]);
+            }
+
+            fresh.Add(option);
+            at++;
+        }
+
+        if (fresh is null)
+            return kept is not null && kept.Count == at ? kept : kept?.Take(at).ToList() ?? [];
+
+        return fresh;
+    }
+
+    private void BuildGroups()
+    {
         _groups = [];
         for (var index = 0; index < _options.Count; index++)
         {
             var label = string.IsNullOrWhiteSpace(_options[index].Group) ? null : _options[index].Group;
-            var group = _groups.FindIndex(g => string.Equals(g.Label, label, StringComparison.Ordinal));
+            var group = -1;
+            for (var found = 0; found < _groups.Count; found++)
+            {
+                if (string.Equals(_groups[found].Label, label, StringComparison.Ordinal))
+                {
+                    group = found;
+                    break;
+                }
+            }
+
             if (group < 0)
             {
                 _groups.Add((label, []));

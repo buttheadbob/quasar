@@ -14,9 +14,9 @@
                class="quasar-listbox-filter"
                autocomplete="off"
                maxlength="@MaxFilterLength"
-               aria-label="@FilterLabel"
+               aria-label="@FilterBoxLabel"
                aria-controls="@ListId"
-               placeholder="@FilterLabel"
+               placeholder="@FilterBoxLabel"
                disabled="@Disabled"
                value="@_filterText"
                @oninput="OnFilterInputAsync"
@@ -220,6 +220,9 @@
     internal QuasarWindowState Window { get; } = new();
 
     private bool Multiple => SelectionMode == QuasarListSelectionMode.Multiple;
+
+    // The placeholder and name of the search box, defaulted so an unchecked resource lookup cannot leave it unnamed.
+    private string FilterBoxLabel => QuasarText.Fill(FilterLabel, "Filter");
 
     // A caller's own id (plain id attribute) is the id of the list, so the script that scrolls and measures the list finds it.
     private string ListId => _callerId ?? (_defaultListId ??= $"quasar-listbox-{_id}");
@@ -519,6 +522,11 @@
         _builtDisabled = ItemDisabled;
         _builtText = ItemText;
         _viewBuilt = true;
+
+        // The item at each place may be another one now, so the sizes measured for the rows before do not describe the
+        // rows after a filter or a new list; the window starts again from the estimate and measures them as they are drawn.
+        if (Virtualize)
+            Window.Reset(_view.Count, Math.Clamp(ItemHeight, 16, 400));
     }
 
     private int IndexOfKey(object? key)
@@ -611,13 +619,31 @@
 
             // Marked before the call, so a dispose or an id change that arrives while the call is in flight still releases it.
             _windowAttachStarted = true;
-            await Js.InvokeVoidAsync("quasarUi.windows.attach", CancellationToken.None, ListId, "y", _windowReference);
+            try
+            {
+                await Js.InvokeVoidAsync("quasarUi.windows.attach", CancellationToken.None, ListId, "y", _windowReference);
 
-            // Only an attach that ran counts: if it threw, the next render tries again and the list is not left on its first window.
-            _windowAttached = true;
+                // Only an attach that ran counts: if it threw, the next render tries again and the list is not left on its first window.
+                _windowAttached = true;
+            }
+            catch (Exception ex) when (ex is JSException or InvalidOperationException or JSDisconnectedException or OperationCanceledException)
+            {
+                ReportWindowScriptFailure(ex);
+                return;
+            }
         }
 
-        var flat = await Js.InvokeAsync<double[]>("quasarUi.windows.measure", CancellationToken.None, ListId, "y");
+        double[]? flat;
+        try
+        {
+            flat = await Js.InvokeAsync<double[]>("quasarUi.windows.measure", CancellationToken.None, ListId, "y");
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or JSDisconnectedException or OperationCanceledException)
+        {
+            ReportWindowScriptFailure(ex);
+            return;
+        }
+
         if (flat is null || flat.Length < 2)
             return;
 
@@ -630,6 +656,14 @@
 
         Window.Update(Window.ScrollOffset, Window.Viewport, Overscan);
         StateHasChanged();
+    }
+
+    // Without the page script no scroll report ever arrives, so the list keeps its first window and nothing past it can be
+    // reached; the log has to say why, once for this list.
+    private void ReportWindowScriptFailure(Exception ex)
+    {
+        Warnings.Once("window-script",
+            "Quasar QuasarListbox: the page script could not start windowing this list (" + ex.GetType().Name + "), so only the rows of its first window are drawn. Load quasar-ui.js.");
     }
 
     // ---- Choosing ----
@@ -992,7 +1026,7 @@
         // The same words twice in a row would not change the page, and a screen reader would say nothing the second time:
         // a filter that leaves the same count still answers the user's typing.
         _announceFlip = !_announceFlip;
-        var count = FormatCount(FilterCountText ?? "Items shown: {0}", _view.Count);
+        var count = QuasarText.Format(FilterCountText, "Items shown: {0}", _view.Count);
         _announcement = _announceFlip ? count : count + "\u200B";
     }
 
@@ -1026,19 +1060,6 @@
         _filterDelay = null;
         source.Cancel();
         source.Dispose();
-    }
-
-    // A text that is not a valid format must not take the page down, so the text is used as it is.
-    private static string FormatCount(string template, int count)
-    {
-        try
-        {
-            return string.Format(CultureInfo.CurrentCulture, template, count);
-        }
-        catch (FormatException)
-        {
-            return template;
-        }
     }
 
     /// <inheritdoc />

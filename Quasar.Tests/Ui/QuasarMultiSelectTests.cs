@@ -151,6 +151,7 @@ public sealed class QuasarMultiSelectTests
             .Add(p => p.Required, true)
             .Add(p => p.Value, Array.Empty<string>()));
 
+        Assert.Empty(cut.FindAll(".quasar-input-error"));
         cut.FindAll(".quasar-multiselect-option input")[0].Change(true);
         cut.FindAll(".quasar-multiselect-option input")[0].Change(false);
 

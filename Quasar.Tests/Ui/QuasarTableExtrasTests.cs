@@ -48,6 +48,12 @@ public sealed class QuasarTableExtrasTests
     [InlineData("a;=cmd", "\"a;'=cmd\"")]
     [InlineData("a\n@x", "\"a\n'@x\"")]
     [InlineData("1;2", "\"1;2\"")]
+    [InlineData("\t=cmd", "\"'\t'=cmd\"")]
+    [InlineData("\r@x", "\"'\r'@x\"")]
+    [InlineData("\"=1+1", "\"'\"\"=1+1\"")]
+    [InlineData("-5%", "-5%")]
+    [InlineData("-1,5", "\"-1,5\"")]
+    [InlineData("-1+cmd", "'-1+cmd")]
     [InlineData("", "")]
     public void CsvCellsAreQuotedAndCannotRunAsFormulas(string value, string expected) =>
         Assert.Equal(expected, QuasarCsv.Cell(value));

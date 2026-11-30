@@ -10,7 +10,7 @@ using Xunit;
 namespace Quasar.Tests.Ui;
 
 /// <summary>
-/// Tests added by the round C3 test fixes (agent HXF): the limits of a restored saved view, the stepper announcement template,
+/// Tests of the limits of a restored saved view, the stepper announcement template,
 /// and a locked checkbox's forged change. Each refusal sits next to a case that is accepted in the same setup, so a missing
 /// feature or a step not yet processed cannot pass as "refused".
 /// </summary>
@@ -72,7 +72,7 @@ public sealed class QuasarC3FixHXFTests
         await cut.Find("th button.quasar-table-sort").ClickAsync();
 
         // The save the click caused: wait until a write after the click exists, then take the last one.
-        await cut.WaitForAssertionAsync(() => Assert.True(context.JSInterop.Invocations.Count(call => IsSave(call, key)) > before));
+        await cut.WaitForAssertionAsync(() => Assert.True(context.JSInterop.Invocations.Where(call => IsSave(call, key)).Skip(before).Any()));
         var write = context.JSInterop.Invocations.Last(call => IsSave(call, key));
         using var document = JsonDocument.Parse((string)write.Arguments[1]!);
         return document.RootElement.Clone();

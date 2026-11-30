@@ -49,6 +49,18 @@ public sealed class QuasarPopupExtrasTests
         Assert.DoesNotContain("--quasar-tip-delay", cut.Find(".quasar-tip").GetAttribute("style"), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void TooltipWithANegativeDelayAddsNoVariable()
+    {
+        using var context = new BunitContext();
+        using var cut = context.Render<QuasarTooltip>(p => p
+            .Add(x => x.Text, "Hint")
+            .Add(x => x.ShowDelay, -5)
+            .AddChildContent("x"));
+
+        Assert.DoesNotContain("--quasar-tip-delay", cut.Find(".quasar-tip").GetAttribute("style"), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(QuasarPlacement.Bottom, QuasarAlign.Start, null)]
     [InlineData(QuasarPlacement.Top, QuasarAlign.End, "block-start span-inline-start")]

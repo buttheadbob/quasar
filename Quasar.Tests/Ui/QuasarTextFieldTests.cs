@@ -198,6 +198,11 @@ public sealed class QuasarTextFieldTests
         await cut.WaitForAssertionAsync(() => Assert.Equal(2, Volatile.Read(ref runs)));
         await QuasarFieldClock.DrainAsync(cut);
         Assert.Equal(2, Volatile.Read(ref runs));
+
+        // Control: a real change after the same drain is counted, so a run that came late would be counted too.
+        await cut.Find("input").ChangeAsync("y");
+        await QuasarFieldClock.DrainAsync(cut);
+        Assert.Equal(3, Volatile.Read(ref runs));
     }
 
     [Fact]

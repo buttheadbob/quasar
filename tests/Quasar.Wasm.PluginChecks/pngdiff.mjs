@@ -126,6 +126,12 @@ async function main() {
         }
         pictures.push(name);
     }
+    // A run that took no picture compared nothing, so it cannot pass, whatever the baseline holds.
+    if (pictures.length === 0) {
+        console.error(`NO PICTURES: no png in ${current}${since !== null ? " newer than this run" : ""}; nothing was compared`);
+        process.exit(1);
+    }
+
     await mkdir(baseline, { recursive: true });
     const known = new Set(await readdir(baseline));
     let failures = 0;

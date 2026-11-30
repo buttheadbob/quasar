@@ -2,8 +2,9 @@
 @using Quasar.Ui
 @inherits QuasarStyledComponent
 
-@* The extra attributes come first, so the control's own role, name and value attributes win. *@
-<span @attributes="AdditionalAttributes"
+@* The extra attributes come first, so the control's own role, name and value attributes win, whatever letter case the page
+   used. *@
+<span @attributes="OwnAttributes"
       class="@CssClass"
       role="progressbar"
       aria-label="@Named(Label)"
@@ -41,23 +42,58 @@
             Warnings.Once("label", "Quasar QuasarSpinner: Label is empty, so the spinner has no accessible name. Give every spinner a Label.");
     }
 
+    // The names the spinner draws itself: a page's attribute with one of them in another letter case would be drawn beside the
+    // control's own, and the browser would apply its later value over it.
+    private static readonly string[] OwnedNames = ["class", "role", "aria-label", "aria-valuemin", "aria-valuemax", "aria-valuenow"];
+
+    private IReadOnlyDictionary<string, object>? OwnAttributes => QuasarAttributes.WithoutNames(AdditionalAttributes, OwnedNames);
+
     // A value that is not a number (NaN or an infinity) is no known progress: the spinner spins, and no NaN reaches the page.
     private double? Known => Value is { } value && double.IsFinite(value) ? value : null;
 
-    private string Offset => Known is { } value
-        ? (62.83 * (1 - Math.Clamp(value, 0, 100) / 100)).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)
-        : "47.12";
+    private string _offset = "47.12";
+    private double? _offsetFor;
+    private bool _offsetBuilt;
+
+    private string Offset
+    {
+        get
+        {
+            var known = Known;
+            // Compared as numbers, without a box: Equals on a double? takes an object, so it boxes the value on every render.
+            if (_offsetBuilt && QuasarNumbers.Same(_offsetFor, known))
+                return _offset;
+
+            _offsetFor = known;
+            _offsetBuilt = true;
+            return _offset = known is { } value
+                ? (62.83 * (1 - Math.Clamp(value, 0, 100) / 100)).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)
+                : "47.12";
+        }
+    }
+
+    private string _cssClass = "quasar-spinner";
+    private (bool, QuasarTone, QuasarSize, string?) _cssClassFor;
+    private bool _cssClassBuilt;
 
     private string CssClass
     {
         get
         {
-            var classes = Known is null ? "quasar-spinner is-indeterminate" : "quasar-spinner";
+            // Built again only when one of its inputs changes, not on every render.
+            var indeterminate = Known is null;
+            var inputs = (indeterminate, Tone, Size, Class);
+            if (_cssClassBuilt && _cssClassFor.Equals(inputs))
+                return _cssClass;
+
+            var classes = indeterminate ? "quasar-spinner is-indeterminate" : "quasar-spinner";
             if (QuasarClasses.Tone(Tone) is { } tone)
                 classes += " " + tone;
             if (QuasarClasses.Size(Size) is { } size)
                 classes += " " + size;
-            return string.IsNullOrWhiteSpace(Class) ? classes : classes + " " + Class;
+            _cssClassFor = inputs;
+            _cssClassBuilt = true;
+            return _cssClass = string.IsNullOrWhiteSpace(Class) ? classes : classes + " " + Class;
         }
     }
 }

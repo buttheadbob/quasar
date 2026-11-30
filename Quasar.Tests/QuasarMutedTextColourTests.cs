@@ -136,7 +136,7 @@ public sealed class QuasarMutedTextColourTests
 public sealed class QuasarMutedTextColourAppearanceTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "quasar-muted-text-" + Guid.NewGuid().ToString("N"));
-    private readonly FieldInfo _cache = typeof(MagnetarPaths).GetField("_cachedQuasarDirectory", BindingFlags.NonPublic | BindingFlags.Static)!;
+    private readonly FieldInfo _cache = TestMembers.Field(typeof(MagnetarPaths), "_cachedQuasarDirectory", BindingFlags.NonPublic | BindingFlags.Static);
     private readonly object? _previousRoot;
 
     public QuasarMutedTextColourAppearanceTests()

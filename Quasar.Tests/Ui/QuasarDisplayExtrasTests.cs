@@ -57,11 +57,10 @@ public sealed class QuasarDisplayExtrasTests
         await using var context = new BunitContext();
         using var cut = context.Render<QuasarAccordion>(p => p.AddChildContent(TwoDisclosures));
 
-        var summaries = cut.FindAll("summary");
-        await summaries[0].ClickAsync();
+        await cut.FindAll("summary")[0].TriggerEventAsync("onquasardisclosuretoggle", EventArgs.Empty);
         Assert.True(cut.FindAll("details")[0].HasAttribute("open"));
 
-        await cut.FindAll("summary")[1].ClickAsync();
+        await cut.FindAll("summary")[1].TriggerEventAsync("onquasardisclosuretoggle", EventArgs.Empty);
 
         var details = cut.FindAll("details");
         Assert.False(details[0].HasAttribute("open"));
@@ -76,8 +75,8 @@ public sealed class QuasarDisplayExtrasTests
             .Add(x => x.AllowMultiple, true)
             .AddChildContent(TwoDisclosures));
 
-        await cut.FindAll("summary")[0].ClickAsync();
-        await cut.FindAll("summary")[1].ClickAsync();
+        await cut.FindAll("summary")[0].TriggerEventAsync("onquasardisclosuretoggle", EventArgs.Empty);
+        await cut.FindAll("summary")[1].TriggerEventAsync("onquasardisclosuretoggle", EventArgs.Empty);
 
         Assert.All(cut.FindAll("details"), details => Assert.True(details.HasAttribute("open")));
     }

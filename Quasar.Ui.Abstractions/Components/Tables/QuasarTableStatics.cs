@@ -5,6 +5,15 @@ namespace Quasar.Ui.Components;
 /// <summary>Values every table type shares, kept out of the generic table so one copy exists for all item types.</summary>
 internal static class QuasarTableStatics
 {
+    // A bool written once as an object, for the lists a table compares on every render, so the sort direction is not boxed each time.
+    internal static readonly object BoxedTrue = true;
+    internal static readonly object BoxedFalse = false;
+
+    // The names a column's heading cell draws itself; an extra attribute with one of them (in any letter case) is not drawn.
+    internal static readonly string[] HeadingOwnedNames =
+        ["id", "tabindex", "scope", "class", "aria-sort", "data-sort-rank", "hidden", "data-quasar-mirror-keys", "data-quasar-move-keys",
+            "onquasarmovecolumnleft", "onquasarmovecolumnright", "onquasarmovecolumnup", "onquasarmovecolumndown"];
+
     internal static readonly int[] DefaultPageSizes = [10, 25, 50, 100];
 
     // The longest filter text: what the filter box takes (its maxlength), what the table keeps and what a saved view gives back.

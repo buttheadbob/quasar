@@ -26,7 +26,7 @@
             <div class="quasar-carousel-slide"
                  role="group"
                  aria-roledescription="slide"
-                 aria-label="@QuasarText.Fill(SlideLabel, "{0} of {1}", SlideNumber(position), SlideCount)"
+                 aria-label="@_slideLabels[position]"
                  @onkeydown:stopPropagation="true"
                  hidden="@(position != _active)">
                 @if (position == _active)
@@ -44,12 +44,12 @@
             {
                 <button type="button"
                         class="quasar-icon-button"
-                        aria-label="@(_paused ? PlayLabel : PauseLabel)"
+                        aria-label="@(_paused ? PlayButtonLabel : PauseButtonLabel)"
                         @onclick="TogglePause">
                     <QuasarIcon Icon="@(_paused ? QuasarIcons.PlayArrow : QuasarIcons.Pause)" />
                 </button>
             }
-            <button type="button" class="quasar-icon-button" aria-label="@PreviousLabel" @onclick="() => GoAsync(_active- 1)">
+            <button type="button" class="quasar-icon-button" aria-label="@PreviousButtonLabel" @onclick="() => GoAsync(_active- 1)">
                 <QuasarIcon Icon="@QuasarIcons.ArrowBack" />
             </button>
             <div class="quasar-carousel-dots">
@@ -58,12 +58,12 @@
                     var position = index;
                     <button type="button"
                             class="quasar-carousel-dot @(position == _active ? "is-active" : null)"
-                            aria-label="@QuasarText.Fill(GoToSlideLabel, "Go to slide {0}", SlideNumber(position), SlideCount)"
+                            aria-label="@_dotLabels[position]"
                             aria-current="@(position == _active ? "true" : null)"
                             @onclick="() => GoAsync(position)"></button>
                 }
             </div>
-            <button type="button" class="quasar-icon-button" aria-label="@NextLabel" @onclick="() => GoAsync(_active+ 1)">
+            <button type="button" class="quasar-icon-button" aria-label="@NextButtonLabel" @onclick="() => GoAsync(_active+ 1)">
                 <QuasarIcon Icon="@QuasarIcons.ArrowForward" />
             </button>
         </div>
@@ -123,6 +123,15 @@
     public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
 
     private IReadOnlyList<T> Entries { get; set; } = [];
+
+    // The texts of the buttons, defaulted so an unchecked resource lookup cannot leave a button unnamed.
+    private string PauseButtonLabel => QuasarText.Fill(PauseLabel, "Pause slideshow");
+
+    private string PlayButtonLabel => QuasarText.Fill(PlayLabel, "Start slideshow");
+
+    private string PreviousButtonLabel => QuasarText.Fill(PreviousLabel, "Previous slide");
+
+    private string NextButtonLabel => QuasarText.Fill(NextLabel, "Next slide");
 
     private bool _paused;
     private bool _hovered;
@@ -269,7 +278,15 @@
                 "Quasar QuasarCarousel: Label is blank. It is the accessible name of the carousel, so screen readers cannot name it.");
         }
 
-        Entries = Items as IReadOnlyList<T> ?? Items?.ToList() ?? [];
+        // The slides are copied into a list this control owns, whatever the caller passes: a list it changed itself while
+        // no parameter set ran would otherwise be read at render time, and the labels built here would no longer fit it.
+        // The copy is reused, so a steady render allocates nothing for it.
+        _entriesCopy.Clear();
+        if (Items is not null)
+            _entriesCopy.AddRange(Items);
+
+        Entries = _entriesCopy;
+        BuildLabels();
         if (!_activeSeen || ActiveIndex != _lastActiveParameter)
         {
             _activeSeen = true;
@@ -305,6 +322,41 @@
         catch (Exception ex)
         {
             await DispatchExceptionAsync(ex);
+        }
+    }
+
+    private readonly List<T> _entriesCopy = [];
+
+    // The accessible names of the slides and of the dots, built again only when a template, the number of slides or the
+    // culture changes.
+    private string[] _slideLabels = [];
+    private string[] _dotLabels = [];
+    private string? _labelsSlideTemplate;
+    private string? _labelsDotTemplate;
+    private int _labelsCount = -1;
+    private System.Globalization.CultureInfo? _labelsCulture;
+
+    private void BuildLabels()
+    {
+        var count = Entries.Count;
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        if (_labelsCount == count && ReferenceEquals(_labelsCulture, culture)
+            && string.Equals(_labelsSlideTemplate, SlideLabel, StringComparison.Ordinal)
+            && string.Equals(_labelsDotTemplate, GoToSlideLabel, StringComparison.Ordinal))
+            return;
+
+        _labelsCount = count;
+        _labelsCulture = culture;
+        _labelsSlideTemplate = SlideLabel;
+        _labelsDotTemplate = GoToSlideLabel;
+        var total = SlideCount;
+        _slideLabels = new string[count];
+        _dotLabels = new string[count];
+        for (var position = 0; position < count; position++)
+        {
+            var number = SlideNumber(position);
+            _slideLabels[position] = QuasarText.Fill(SlideLabel, "{0} of {1}", number, total);
+            _dotLabels[position] = QuasarText.Fill(GoToSlideLabel, "Go to slide {0}", number, total);
         }
     }
 

@@ -16,7 +16,7 @@ public sealed class ClusterContentStorageTests : IDisposable
     public ClusterContentStorageTests() => Directory.CreateDirectory(root);
     public void Dispose() => Directory.Delete(root, true);
 
-    // SE-792: a prepared deployment lists its mods once per seed folder; they are links of one object.
+    // A prepared deployment lists its mods once per seed folder; they are links of one object.
     [Fact]
     public async Task AdoptingAReferenceOfItsOwnObjectKeepsTheFileAndHashesOnce()
     {
@@ -47,7 +47,7 @@ public sealed class ClusterContentStorageTests : IDisposable
         await Assert.ThrowsAsync<InvalidDataException>(() => content.AdoptAsync(Path.Combine(snapshots, "wrong"), pin, default));
     }
 
-    // SE-820: the message tells a file that changed from damaged storage, and names the file.
+    // The message tells a file that changed from damaged storage, and names the file.
     [Fact]
     public async Task AMismatchNamesTheFileAndTellsAChangedSourceFromADamagedObject()
     {
@@ -299,7 +299,7 @@ public sealed class ClusterContentStorageTests : IDisposable
         Assert.Empty(references.Installations.Concat(references.Mods).Concat(references.Worlds).Concat(references.Configurations));
     }
 
-    // SE-776: the retention of a deleted cluster ends with its backups and Host data, whatever it pinned goes with them.
+    // The retention of a deleted cluster ends with its backups and Host data, whatever it pinned goes with them.
     [Fact]
     public async Task DeletedClusterRetentionEndsWithItsData()
     {
@@ -426,7 +426,7 @@ public sealed class ClusterContentStorageTests : IDisposable
         Assert.Equal(["1.0.1", "1.0.2", "1.0.4", "1.0.5"], Directory.GetDirectories(cache).Select(Path.GetFileName).Where(n => !n!.StartsWith('.')).Order());
     }
 
-    // SE-791: an update's checkpoints keep the same content, so they must not start a collection.
+    // An update's checkpoints keep the same content, so they must not start a collection.
     [Fact]
     public void ReferenceIdentityChangesOnlyWithRetainedContent()
     {

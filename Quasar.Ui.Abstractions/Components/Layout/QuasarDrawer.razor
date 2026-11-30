@@ -25,7 +25,7 @@
 <button type="button"
         class="quasar-drawer-scrim"
         data-quasar-drawer-scrim="@(string.IsNullOrWhiteSpace(Id) ? null : Id)"
-        aria-label="@CloseLabel"
+        aria-label="@CloseButtonLabel"
         tabindex="-1"></button>
 
 @code {
@@ -33,6 +33,9 @@
 
     // Reports mistakes in the page's parameters to the host's log, once per mistake; created on the first one.
     private QuasarWarnings Warnings => _warnings ??= new QuasarWarnings(Services, GetType());
+
+    // The name of the backdrop button, defaulted so an unchecked resource lookup cannot leave it unnamed.
+    private string CloseButtonLabel => QuasarText.Fill(CloseLabel, "Close navigation");
 
     /// <inheritdoc />
     protected override void OnParametersSet()

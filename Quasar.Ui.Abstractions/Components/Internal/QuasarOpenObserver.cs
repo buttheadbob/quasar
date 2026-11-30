@@ -70,6 +70,14 @@ internal sealed class QuasarOpenObserver : IAsyncDisposable
             // Disposed while the call was pending: DisposeAsync has already told the script to stop and released the reference.
             return !_disposed && alreadyOpen;
         }
+        catch (JSDisconnectedException)
+        {
+            // The circuit is gone, so no script could answer: nothing is wrong with the script, and no one is left to log to.
+            if (observation == _observation)
+                _observing = false;
+
+            return false;
+        }
         catch (Exception ex) when (IsScriptUnavailable(ex))
         {
             if (observation == _observation)

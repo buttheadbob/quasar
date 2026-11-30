@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.AspNetCore.Components.Rendering;
 using Quasar.Ui;
 using Quasar.Ui.Components;
 using Xunit;
@@ -14,6 +15,15 @@ public sealed class QuasarFormSubmitTests
     private sealed class Person
     {
         public string Name { get; set; } = string.Empty;
+    }
+
+    // A child that takes the edit context the form cascades, so a test can check it reaches the content.
+    private sealed class ContextProbe : ComponentBase
+    {
+        [CascadingParameter] public EditContext? Context { get; set; }
+
+        protected override void BuildRenderTree(RenderTreeBuilder builder) =>
+            builder.AddContent(0, Context is null ? "no context" : "context");
     }
 
     [Fact]
@@ -74,7 +84,7 @@ public sealed class QuasarFormSubmitTests
     [Fact]
     public async Task SubmitWaitsForAFieldsAsynchronousRule()
     {
-        var gate = new TaskCompletionSource<QuasarValidationResult>();
+        var gate = new TaskCompletionSource<QuasarValidationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         var submitted = 0;
         await using var context = new BunitContext();
         context.JSInterop.Mode = JSRuntimeMode.Loose;
@@ -101,7 +111,7 @@ public sealed class QuasarFormSubmitTests
     [Fact]
     public async Task ASecondSubmitWhileTheFirstIsRunningIsIgnored()
     {
-        var gate = new TaskCompletionSource<QuasarValidationResult>();
+        var gate = new TaskCompletionSource<QuasarValidationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         var submitted = 0;
         await using var context = new BunitContext();
         context.JSInterop.Mode = JSRuntimeMode.Loose;
@@ -223,11 +233,19 @@ public sealed class QuasarFormSubmitTests
     [Fact]
     public void AModelMakesTheFormARealFormAndCascadesItsContext()
     {
+        var model = new Person();
         using var context = new BunitContext();
         using var cut = context.Render<QuasarForm>(parameters => parameters
-            .Add(p => p.Model, new Person()));
+            .Add(p => p.Model, model)
+            .Add(p => p.ChildContent, builder =>
+            {
+                builder.OpenComponent<ContextProbe>(0);
+                builder.CloseComponent();
+            }));
 
         Assert.Single(cut.FindAll("form.quasar-form"));
+        Assert.Same(model, cut.FindComponent<ContextProbe>().Instance.Context?.Model);
+        Assert.Equal("context", cut.FindComponent<ContextProbe>().Markup.Trim());
     }
 
     [Fact]

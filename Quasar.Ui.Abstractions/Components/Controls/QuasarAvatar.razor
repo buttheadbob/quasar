@@ -2,15 +2,15 @@
 @using Quasar.Ui
 @inherits QuasarStyledComponent
 
-@* The extra attributes come first, so the control's own class, role and name win. With a picture the initials are drawn too,
-   hidden by the stylesheet; the page script shows them when the picture fails to load. *@
+@* The extra attributes come first, so the control's own class, role and name win, whatever letter case the page used. With a
+   picture the initials are drawn too, hidden by the stylesheet; the page script shows them when the picture fails to load. *@
 @if (HasImage)
 {
-    <span @attributes="AdditionalAttributes" class="@_cssClass has-image" role="img" aria-label="@Named(Name)"><span class="quasar-avatar-initials" aria-hidden="true">@_initials</span><img src="@ImageUrl" alt="" loading="lazy" referrerpolicy="no-referrer" /></span>
+    <span @attributes="OwnAttributes" class="@_cssClass has-image" role="img" aria-label="@Named(Name)"><span class="quasar-avatar-initials" aria-hidden="true">@_initials</span><img src="@ImageUrl" alt="" loading="lazy" referrerpolicy="no-referrer" /></span>
 }
 else
 {
-    <span @attributes="AdditionalAttributes" class="@_cssClass" role="img" aria-label="@Named(Name)"><span aria-hidden="true">@_initials</span></span>
+    <span @attributes="OwnAttributes" class="@_cssClass" role="img" aria-label="@Named(Name)"><span aria-hidden="true">@_initials</span></span>
 }
 
 @code {
@@ -44,6 +44,12 @@ else
     private (QuasarTone, QuasarSize, string?) _cssClassFor;
     private bool _cssClassBuilt;
     private bool _reportedImage;
+
+    // The names the avatar draws itself: a page's attribute with one of them in another letter case would be drawn beside the
+    // control's own, and the browser would apply its later value over it.
+    private static readonly string[] OwnedNames = ["class", "role", "aria-label"];
+
+    private IReadOnlyDictionary<string, object>? OwnAttributes => QuasarAttributes.WithoutNames(AdditionalAttributes, OwnedNames);
 
     /// <inheritdoc />
     protected override void OnParametersSet()

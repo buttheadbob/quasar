@@ -29,19 +29,15 @@ public sealed class QuasarMultiSelectFilterCloseTests
     [Fact]
     public async Task ClosingThePanelClearsTheFilter()
     {
-        // The filter's pause runs on a fake clock; the input event lasts through it, so its task is kept, the clock is moved
-        // past the pause, and only then is the task awaited.
-        await using var context = QuasarFieldClock.Context(out var time);
+        // The filter's pause runs on a fake clock; the shared helper moves it only once the panel has made its timer.
+        await using var context = QuasarFieldClock.CountingContext(out var time);
         using var cut = context.Render<QuasarMultiSelect<string>>(parameters => parameters
             .Add(p => p.Label, "Letters")
             .Add(p => p.Items, Options)
             .Add(p => p.Filterable, true));
 
         await cut.InvokeAsync(() => TheObserver(context).Value.OnToggled(true));
-        var typing = cut.Find("input.quasar-multiselect-filter").InputAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "char" });
-        await QuasarFieldClock.SettleAsync(cut);
-        time.Advance(TimeSpan.FromMilliseconds(150));
-        await typing.WaitAsync(QuasarTestWait.Gate, TimeProvider.System);
+        await QuasarFieldClock.FilterAsync(cut, time, "input.quasar-multiselect-filter", "char");
         await cut.WaitForAssertionAsync(() => Assert.Equal(OnlyCharlie, Shown(cut)));
 
         await cut.InvokeAsync(() => TheObserver(context).Value.OnToggled(false));

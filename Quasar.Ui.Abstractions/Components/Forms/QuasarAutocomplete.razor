@@ -17,7 +17,7 @@
 
     @if (Multiline)
     {
-        <textarea @attributes="AttributesWithoutStyle"
+        <textarea @attributes="OwnAttributes"
                   id="@FieldId"
                   rows="@Lines"
                   aria-autocomplete="list"
@@ -42,7 +42,7 @@
     }
     else
     {
-        <input @attributes="AttributesWithoutStyle"
+        <input @attributes="OwnAttributes"
                id="@FieldId"
                type="text"
                role="combobox"
@@ -94,25 +94,26 @@
                 @onclick="_clicks[index]">@if (ItemTemplate is null) { @item } else { @ItemTemplate(item) }</li>
         }
 
-        @* Status rows are not options: the live region below says the same thing to assistive technology. *@
+        @* Status rows are not options: the live region below says the same thing to assistive technology. A press on one keeps
+           the focus in the input, as a press on an option does, so it neither closes the list nor marks the field touched. *@
         @if (_open && _phase == Phase.Searching && HasSearchingRow)
         {
-            <li role="presentation" aria-hidden="true" class="quasar-autocomplete-status is-searching">@if (SearchingContent is not null) { @SearchingContent } else { @SearchingText }</li>
+            <li role="presentation" aria-hidden="true" class="quasar-autocomplete-status is-searching" @onmousedown:preventDefault="true">@if (SearchingContent is not null) { @SearchingContent } else { @SearchingText }</li>
         }
 
         @if (_open && _phase == Phase.Empty && HasEmptyRow)
         {
-            <li role="presentation" aria-hidden="true" class="quasar-autocomplete-status is-empty">@if (EmptyContent is not null) { @EmptyContent } else { @EmptyText }</li>
+            <li role="presentation" aria-hidden="true" class="quasar-autocomplete-status is-empty" @onmousedown:preventDefault="true">@if (EmptyContent is not null) { @EmptyContent } else { @EmptyText }</li>
         }
 
         @if (_open && _phase == Phase.Failed && HasFailedRow)
         {
-            <li role="presentation" aria-hidden="true" class="quasar-autocomplete-status is-failed">@FailedText</li>
+            <li role="presentation" aria-hidden="true" class="quasar-autocomplete-status is-failed" @onmousedown:preventDefault="true">@FailedText</li>
         }
 
         @if (_open && _more && HasMoreRow)
         {
-            <li role="presentation" aria-hidden="true" class="quasar-autocomplete-status is-more">@if (MoreContent is not null) { @MoreContent } else { @MoreText }</li>
+            <li role="presentation" aria-hidden="true" class="quasar-autocomplete-status is-more" @onmousedown:preventDefault="true">@if (MoreContent is not null) { @MoreContent } else { @MoreText }</li>
         }
 
         @if (_open && FooterContent is not null)
@@ -260,6 +261,18 @@
     /// <summary>Content shown below the suggestions while the list is open. It is not selectable.</summary>
     [Parameter] public RenderFragment? FooterContent { get; set; }
 
+    // The names the input draws itself: a page's attribute with one of them in another letter case would be drawn beside the
+    // control's own, and the browser would apply its later value over it.
+    private static readonly string[] OwnedNames =
+    [
+        "id", "type", "role", "rows", "autocomplete", "value", "placeholder", "disabled", "readonly",
+        "aria-autocomplete", "aria-expanded", "aria-controls", "aria-activedescendant", "aria-invalid", "aria-required",
+        "aria-describedby", "data-quasar-combobox", "data-quasar-expanded", "data-quasar-open", "data-quasar-active",
+    ];
+
+    private IReadOnlyDictionary<string, object>? OwnAttributes =>
+        QuasarAttributes.WithoutNames(AttributesWithoutStyle, OwnedNames);
+
     // The ids depend only on the field id, so they are built when it changes and not on every render.
     private string ListId
     {
@@ -318,7 +331,21 @@
         // ended: its result cannot open the list again.
         if ((Disabled || ReadOnly) && (_open || _search is not null))
             Dismiss();
+
+        // Suggestions are kept for the text they were searched for. When the page puts other text in the field (clears it after
+        // a save, loads another record) they are for text that is gone, so they are dropped and cannot be offered again.
+        // Text the user typed is not dropped here: the list stays while the next search for it is pending.
+        if (_items.Count > 0
+            && !string.Equals(CurrentValue, _resultsFor, StringComparison.Ordinal)
+            && !string.Equals(CurrentValue, _typed, StringComparison.Ordinal))
+        {
+            ClearResults();
+        }
     }
+
+    // The text the held suggestions were searched for, and the text the user typed last.
+    private string? _resultsFor;
+    private string? _typed;
 
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -344,6 +371,7 @@
     private async Task OnInputAsync(ChangeEventArgs args)
     {
         var text = args.Value?.ToString() ?? string.Empty;
+        _typed = text;
         EditValue(text);
         await RunSearchAsync(text, immediate: false);
     }
@@ -372,6 +400,7 @@
             return;
         }
 
+        _resultsFor = text;
         var source = new CancellationTokenSource();
         var token = source.Token;
         _search = source;

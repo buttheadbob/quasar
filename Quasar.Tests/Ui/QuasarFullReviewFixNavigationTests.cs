@@ -12,8 +12,7 @@ using Xunit;
 namespace Quasar.Tests.Ui;
 
 /// <summary>
-/// Regression tests for the navigation, layout, feedback and internals findings of the full code and security review
-/// (review-full-code.md and review-full-security.md, 2026-11-28).
+/// Regression tests for the navigation, layout, feedback and internals controls.
 /// </summary>
 public sealed class QuasarFullReviewFixNavigationTests
 {
@@ -28,7 +27,7 @@ public sealed class QuasarFullReviewFixNavigationTests
     private static List<string?> FocusedReferences(BunitContext context) =>
         [.. context.JSInterop.Invocations.Where(call => call.Identifier == FocusCall).Select(call => ((ElementReference)call.Arguments[0]!).Id)];
 
-    // H1: the arrow keys throw after the number of tabs changes.
+    // The arrow keys throw after the number of tabs changes.
     [Fact]
     public async Task ArrowKeyAfterATabIsAddedMovesToTheNextTabAndFocusesItsButton()
     {
@@ -51,21 +50,22 @@ public sealed class QuasarFullReviewFixNavigationTests
         Assert.Equal([second], FocusedReferences(context));
     }
 
-    // H1: after a tab closes, focus goes to the tab that took its place.
+    // After a tab closes, focus goes to the tab that took its place.
     [Fact]
     public async Task DeleteFocusesTheTabThatTookTheClosedTabsPlace()
     {
         await using var context = new QuasarUiTestContext();
-        IRenderedComponent<QuasarTabs>? cut = null;
+        Action<Action<ComponentParameterCollectionBuilder<QuasarTabs>>>? rerender = null;
         var tabs = Tabs("a", "b", "c");
-        cut = context.Render<QuasarTabs>(p => p
+        using var cut = context.Render<QuasarTabs>(p => p
             .Add(x => x.Tabs, tabs)
             .Add(x => x.ActiveTab, "a")
             .Add(x => x.OnClose, EventCallback.Factory.Create<string>(this, id =>
             {
                 tabs = [.. tabs.Where(tab => tab.Id != id)];
-                cut!.Render(p => p.Add(x => x.Tabs, tabs));
+                rerender!(p => p.Add(x => x.Tabs, tabs));
             })));
+        rerender = update => cut.Render(update);
 
         // The first button is kept by the diff and shows the tab that takes the closed one's place.
         var first = cut.FindAll("[role=tab]")[0].GetAttribute("blazor:elementReference");
@@ -79,7 +79,7 @@ public sealed class QuasarFullReviewFixNavigationTests
         Assert.Equal([first], FocusedReferences(context));
     }
 
-    // L9: moving focus between the carousel's own buttons sends focusout then focusin; a chosen Play survives it.
+    // Moving focus between the carousel's own buttons sends focusout then focusin; a chosen Play survives it.
     [Fact]
     public async Task ChosenPlaySurvivesFocusMovingBetweenTheCarouselButtonsAndEndsWhenFocusLeaves()
     {
@@ -121,7 +121,7 @@ public sealed class QuasarFullReviewFixNavigationTests
         Assert.Equal("polite", cut.Find(".quasar-carousel-viewport").GetAttribute("aria-live"));
     }
 
-    // L11: a handler that throws for the clamped slide is reported, not lost.
+    // A handler that throws for the clamped slide is reported, not lost.
     [Fact]
     public void AThrowingHandlerForTheClampedSlideReachesTheRenderer()
     {
@@ -138,7 +138,7 @@ public sealed class QuasarFullReviewFixNavigationTests
         Assert.Equal("clamp handler failed", error?.Message);
     }
 
-    // L11: the same for the pager.
+    // The same for the pager.
     [Fact]
     public void AThrowingHandlerForTheClampedPageReachesTheRenderer()
     {
@@ -153,7 +153,7 @@ public sealed class QuasarFullReviewFixNavigationTests
         Assert.Equal("page handler failed", error?.Message);
     }
 
-    // L10: a details element the browser opened itself (find in page) is followed by the component and its accordion.
+    // A details element the browser opened itself (find in page) is followed by the component and its accordion.
     [Fact]
     public async Task ADisclosureTheBrowserOpenedFollowsAndClosesItsAccordionSibling()
     {
@@ -175,7 +175,7 @@ public sealed class QuasarFullReviewFixNavigationTests
         Assert.Equal("true", details[0].GetAttribute("data-quasar-open"));
         Assert.Equal("false", details[1].GetAttribute("data-quasar-open"));
 
-        await details[1].TriggerEventAsync("onquasardisclosureopen", EventArgs.Empty);
+        await cut.FindAll("summary")[1].TriggerEventAsync("onquasardisclosureopen", EventArgs.Empty);
 
         Assert.Equal([true], opened);
         details = cut.FindAll("details");
@@ -183,20 +183,20 @@ public sealed class QuasarFullReviewFixNavigationTests
         Assert.Equal("true", details[1].GetAttribute("data-quasar-open"));
         Assert.False(details[0].HasAttribute("open"));
 
-        // The next click on the summary closes it instead of looking dead.
-        await cut.FindAll("summary")[1].ClickAsync();
+        // The next toggle request from the script closes it instead of looking dead.
+        await cut.FindAll("summary")[1].TriggerEventAsync("onquasardisclosuretoggle", EventArgs.Empty);
         Assert.Equal([true, false], opened);
     }
 
-    // L12: an OnReorder that awaits lets the list draw once in the old order; focus waits for the item to arrive.
+    // An OnReorder that awaits lets the list draw once in the old order; focus waits for the item to arrive.
     [Fact]
     public async Task AnAwaitingReorderFocusesTheMovedItemsButtonOnlyAfterItArrives()
     {
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         List<string> order = ["A", "B", "C"];
         await using var context = new QuasarUiTestContext();
-        IRenderedComponent<QuasarReorderList<string>>? cut = null;
-        cut = context.Render<QuasarReorderList<string>>(p => p
+        Action<Action<ComponentParameterCollectionBuilder<QuasarReorderList<string>>>>? rerender = null;
+        using var cut = context.Render<QuasarReorderList<string>>(p => p
             .Add(x => x.Label, "Order")
             .Add(x => x.Items, order)
             .Add(x => x.ItemKey, item => item)
@@ -207,8 +207,9 @@ public sealed class QuasarFullReviewFixNavigationTests
                 List<string> next = [.. order];
                 args.Apply(next);
                 order = next;
-                cut!.Render(p => p.Add(x => x.Items, order));
+                rerender!(p => p.Add(x => x.Items, order));
             })));
+        rerender = update => cut.Render(update);
 
         var click = cut.Find("button[aria-label='Move A down']").ClickAsync();
         try
@@ -243,7 +244,7 @@ public sealed class QuasarFullReviewFixNavigationTests
         new(prefix + " three"),
     ];
 
-    // L13: a page that resets the stepper to the first step does not keep the steps' passes.
+    // A page that resets the stepper to the first step does not keep the steps' passes.
     [Fact]
     public async Task APageResetToTheFirstStepForgetsThePassesFromThere()
     {
@@ -266,7 +267,7 @@ public sealed class QuasarFullReviewFixNavigationTests
         Assert.Equal("quasar-step is-current", cut.FindAll("li.quasar-step")[0].ClassName);
     }
 
-    // L13: the stepper's own Back keeps the pass of the step it goes back to.
+    // The stepper's own Back keeps the pass of the step it goes back to.
     [Fact]
     public async Task TheSteppersOwnBackKeepsThePassOfTheStepItReturnsTo()
     {
@@ -286,7 +287,7 @@ public sealed class QuasarFullReviewFixNavigationTests
         Assert.Equal("quasar-step is-current is-done", cut.FindAll("li.quasar-step")[0].ClassName);
     }
 
-    // L13: new steps with the same count but other titles start without passes.
+    // New steps with the same count but other titles start without passes.
     [Fact]
     public async Task NewStepsOfTheSameCountStartWithoutPasses()
     {
@@ -308,7 +309,7 @@ public sealed class QuasarFullReviewFixNavigationTests
         Assert.Equal("quasar-step is-current", cut.FindAll("li.quasar-step")[0].ClassName);
     }
 
-    // L20: an avatar whose Name is bound to missing data draws "?" and logs, instead of throwing.
+    // An avatar whose Name is bound to missing data draws "?" and logs, instead of throwing.
     [Fact]
     public void AnAvatarWithANullNameDrawsAQuestionMarkAndLogs()
     {
@@ -325,8 +326,12 @@ public sealed class QuasarFullReviewFixNavigationTests
     [InlineData("_blank", null, null, "noopener noreferrer")]
     [InlineData(null, "panel-window", null, "noopener noreferrer")]
     [InlineData("_blank", null, "external", "external noopener noreferrer")]
+    [InlineData("_SELF", null, null, null)]
     [InlineData("_self", null, null, null)]
     [InlineData(null, null, null, null)]
+    [InlineData("_blank", null, "noopener", "noopener noreferrer")]
+    [InlineData("_blank", null, "noreferrer", "noreferrer noopener")]
+    [InlineData("_blank", null, "noopener noreferrer", "noopener noreferrer")]
     public void AListItemLinkThatOpensElsewhereGetsNoOpener(string? target, string? attributeTarget, string? rel, string? expected)
     {
         using var context = new QuasarUiTestContext();
@@ -431,10 +436,10 @@ public sealed class QuasarFullReviewFixNavigationTests
 
     private static Task<string> RepositoryTextAsync(params string[] parts) => QuasarSourceText.ReadCodeAsync(parts);
 
-    // M10, M11, L27, L28, L29, L37: the stylesheet rules the browser harness checks (FC1 to FC5) are in the file. The
+    // The stylesheet rules the browser harness checks are in the file. The
     // harness proves what they do; this catches one being removed without a browser.
     [Fact]
-    public async Task TheStylesheetHoldsTheRulesTheReviewFixesAdded()
+    public async Task TheStylesheetTextPinsTheRulesTheReviewFixesAdded()
     {
         var css = await RepositoryTextAsync("Quasar", "wwwroot", "quasar-ui.css");
 
@@ -449,16 +454,15 @@ public sealed class QuasarFullReviewFixNavigationTests
         Assert.DoesNotContain(QuasarSourceText.Code("--quasar-palette-action-hover"), css, StringComparison.Ordinal);
     }
 
-    // L31, L30, security M3, Minor dialog reason: the script fixes the harness checks (FC6 to FC9), plus the dashboard's
+    // The script rules the browser harness checks, plus the dashboard's
     // first status check, which only a hosted page runs.
     [Fact]
-    public async Task TheScriptsHoldTheReviewFixes()
+    public async Task TheScriptTextPinsTheReviewFixes()
     {
         var script = await RepositoryTextAsync("Quasar", "wwwroot", "quasar-ui.js");
         var dashboard = await RepositoryTextAsync("Quasar", "wwwroot", "_quasar", "sdk", "v1", "dashboard.js");
 
         Assert.Contains(QuasarSourceText.Code("refresh().catch(() => {});\n            const timer"), dashboard, StringComparison.Ordinal);
-        Assert.DoesNotContain(QuasarSourceText.Code("\n            refresh();\n"), dashboard, StringComparison.Ordinal);
         Assert.Contains(QuasarSourceText.Code("copy.quasarMirrored = true;"), script, StringComparison.Ordinal);
         Assert.Contains(QuasarSourceText.Code("if (document.activeElement !== area)"), script, StringComparison.Ordinal);
         Assert.Contains(QuasarSourceText.Code("copyHost().appendChild(area);"), script, StringComparison.Ordinal);

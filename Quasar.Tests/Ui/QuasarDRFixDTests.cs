@@ -10,13 +10,14 @@ using Microsoft.JSInterop;
 using Quasar.Client.Ui;
 using Quasar.Client.Ui.Toasts;
 using Quasar.Components.Shared;
+using Quasar.Services;
 using Quasar.Ui;
 using Quasar.Ui.Testing;
 using Xunit;
 
 namespace Quasar.Tests.Ui;
 
-/// <summary>Fixes of the deep review (second pass), part D: the native host code, the test package and the browser scripts.</summary>
+/// <summary>Regression tests for the native host code, the test package and the browser scripts.</summary>
 public sealed class QuasarDRFixDTests
 {
     private static (QuasarBunitContext Context, QuasarToastService Service, FakeTimeProvider Time) ToastContext()
@@ -37,7 +38,7 @@ public sealed class QuasarDRFixDTests
         using var toasts = service;
         await using var _ = context;
         service.Add("Touched", QuasarSeverity.Normal, options => options.Duration = TimeSpan.FromSeconds(10));
-        var cut = context.Render<QuasarToastItem>(parameters => parameters.Add(p => p.Toast, Assert.Single(service.Snapshot)));
+        using var cut = context.Render<QuasarToastItem>(parameters => parameters.Add(p => p.Toast, Assert.Single(service.Snapshot)));
 
         await cut.InvokeAsync(() => cut.Find(".quasar-toast").PointerEnterAsync(new PointerEventArgs { PointerType = "touch" }));
         time.Advance(TimeSpan.FromSeconds(10));
@@ -52,7 +53,7 @@ public sealed class QuasarDRFixDTests
         using var toasts = service;
         await using var _ = context;
         service.Add("Hovered", QuasarSeverity.Normal, options => options.Duration = TimeSpan.FromSeconds(10));
-        var cut = context.Render<QuasarToastItem>(parameters => parameters.Add(p => p.Toast, Assert.Single(service.Snapshot)));
+        using var cut = context.Render<QuasarToastItem>(parameters => parameters.Add(p => p.Toast, Assert.Single(service.Snapshot)));
         var element = cut.Find(".quasar-toast");
 
         await cut.InvokeAsync(() => element.PointerEnterAsync(new PointerEventArgs { PointerType = "mouse" }));
@@ -75,7 +76,7 @@ public sealed class QuasarDRFixDTests
         using var toasts = service;
         await using var _ = context;
         service.Add("Message text", severity);
-        var cut = context.Render<QuasarToastItem>(parameters => parameters.Add(p => p.Toast, Assert.Single(service.Snapshot)));
+        using var cut = context.Render<QuasarToastItem>(parameters => parameters.Add(p => p.Toast, Assert.Single(service.Snapshot)));
 
         Assert.Equal(word, cut.Find(".quasar-toast-content > .quasar-sr-only").TextContent);
         Assert.Equal("Message text", cut.Find(".quasar-toast-message").TextContent);
@@ -88,7 +89,7 @@ public sealed class QuasarDRFixDTests
         using var toasts = service;
         await using var _ = context;
         service.Add("Message text");
-        var cut = context.Render<QuasarToastItem>(parameters => parameters.Add(p => p.Toast, Assert.Single(service.Snapshot)));
+        using var cut = context.Render<QuasarToastItem>(parameters => parameters.Add(p => p.Toast, Assert.Single(service.Snapshot)));
 
         Assert.Empty(cut.FindAll(".quasar-toast-content > .quasar-sr-only"));
     }
@@ -130,8 +131,9 @@ public sealed class QuasarDRFixDTests
     public async Task ADisconnectedPageWhileADialogIsReleasedIsSilentAndTheDialogStillFinishes()
     {
         await using var context = DialogContext(out var logs);
-        context.JSInterop.SetupVoid("quasarUi.dialogs.dispose", _ => true).SetException(new JSDisconnectedException("gone"));
-        var cut = context.Render<HostWrapper>();
+        using var disposeCall = context.JSInterop.SetupVoid("quasarUi.dialogs.dispose", _ => true);
+        disposeCall.SetException(new JSDisconnectedException("gone"));
+        using var cut = context.Render<HostWrapper>();
         var reference = await ShowDialogAsync(context, cut);
 
         cut.Render(parameters => parameters.Add(p => p.ShowHost, false));
@@ -144,8 +146,9 @@ public sealed class QuasarDRFixDTests
     public async Task AFailedReleaseInThePageIsLoggedAtWarningWithTheTypeNameOnly()
     {
         await using var context = DialogContext(out var logs);
-        context.JSInterop.SetupVoid("quasarUi.dialogs.dispose", _ => true).SetException(new JSException("secret page text"));
-        var cut = context.Render<HostWrapper>();
+        using var disposeCall = context.JSInterop.SetupVoid("quasarUi.dialogs.dispose", _ => true);
+        disposeCall.SetException(new JSException("secret page text"));
+        using var cut = context.Render<HostWrapper>();
         var reference = await ShowDialogAsync(context, cut);
 
         cut.Render(parameters => parameters.Add(p => p.ShowHost, false));
@@ -161,38 +164,39 @@ public sealed class QuasarDRFixDTests
     {
         await using var context = new QuasarUiTestContext();
 
-        _ = context.Dialogs.Show<DialogBody>("  Delete?  ");
-        _ = context.Dialogs.Show<DialogBody>("   ");
+        _ = QuasarDialogTestHelpers.ShowWithoutAwaiting<DialogBody>(context.Dialogs, "  Delete?  ");
+        _ = QuasarDialogTestHelpers.ShowWithoutAwaiting<DialogBody>(context.Dialogs, "   ");
         _ = await context.Dialogs.ShowMessageBoxAsync("  Sure?  ", "Message");
 
-        Assert.Equal(new string?[] { "Delete?", null, "Sure?" }, context.Dialogs.Shown.Select(dialog => dialog.Title));
+        Assert.Equal(new string?[] { "Delete?", null, "Sure?" }, context.Dialogs.Shown.Select(dialog => dialog.Title), StringComparer.Ordinal);
     }
 
     [Fact]
     public async Task TheRecordedResultIsTheSameTaskOnEveryRead()
     {
         await using var context = new QuasarUiTestContext();
-        var reference = context.Dialogs.Show<DialogBody>("Title");
+        var reference = QuasarDialogTestHelpers.ShowWithoutAwaiting<DialogBody>(context.Dialogs, "Title");
 
         Assert.Same(reference.Result, reference.Result);
     }
 
     [Fact]
-    public void TheTestPackagePublicSurfaceMatchesTheApprovedSnapshot()
+    public async Task TheTestPackagePublicSurfaceMatchesTheApprovedSnapshot()
     {
         var actual = QuasarPublicApiTests.Describe(typeof(QuasarUiTestContext).Assembly).ReplaceLineEndings("\n");
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "Quasar.sln")))
             root = root.Parent;
+        Assert.True(root is not null, "The test output folder must be under the repository that holds Quasar.sln.");
         var path = Path.Combine(root!.FullName, "Quasar.Tests", "Ui", "PublicApi.Testing.approved.txt");
 
         if (Environment.GetEnvironmentVariable("QUASAR_UPDATE_API") == "1")
         {
-            File.WriteAllText(path, actual);
+            await AtomicFileWriter.WriteTextAsync(path, actual);
             Assert.Fail("PublicApi.Testing.approved.txt was rewritten. Review the change, then run the test again without QUASAR_UPDATE_API.");
         }
 
-        Assert.Equal(File.ReadAllText(path).ReplaceLineEndings("\n"), actual);
+        Assert.Equal((await File.ReadAllTextAsync(path)).ReplaceLineEndings("\n"), actual);
     }
 
     private static QuasarBunitContext DialogContext(out ConcurrentQueue<LogEntry> logs)
@@ -201,7 +205,7 @@ public sealed class QuasarDRFixDTests
         context.JSInterop.Mode = JSRuntimeMode.Loose;
         var captured = new ConcurrentQueue<LogEntry>();
         context.Services.AddLogging();
-        context.Services.AddSingleton<ILoggerProvider>(new CaptureProvider(captured));
+        context.Services.AddSingleton<ILoggerProvider>(_ => new CaptureProvider(captured));
         logs = captured;
         return context;
     }

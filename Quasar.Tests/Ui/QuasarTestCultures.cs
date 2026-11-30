@@ -13,7 +13,10 @@ internal static class QuasarTestCultures
     /// <summary>The culture with the given name, or a failure that says the host has no culture data.</summary>
     public static CultureInfo Get(string name)
     {
-        var invariant = AppContext.TryGetSwitch("System.Globalization.Invariant", out var enabled) && enabled;
+        var variable = Environment.GetEnvironmentVariable("DOTNET_SYSTEM_GLOBALIZATION_INVARIANT");
+        var invariant = (AppContext.TryGetSwitch("System.Globalization.Invariant", out var enabled) && enabled)
+            || string.Equals(variable, "1", StringComparison.Ordinal)
+            || string.Equals(variable, "true", StringComparison.OrdinalIgnoreCase);
         Assert.False(invariant, $"The test needs the culture '{name}', but this host runs with invariant globalization (no ICU culture data). Install ICU or turn invariant mode off.");
         return CultureInfo.GetCultureInfo(name);
     }

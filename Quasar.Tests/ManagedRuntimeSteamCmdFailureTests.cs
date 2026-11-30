@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Quasar.Tests;
 
-// SE1-0261: a SteamCMD that can't run (the 32-bit linux32/steamcmd without a 32-bit loader
+// A SteamCMD that can't run (the 32-bit linux32/steamcmd without a 32-bit loader
 // exits 127) must fail SteamCMD alone when the Dedicated Server is already in place.
 public sealed class ManagedRuntimeSteamCmdFailureTests : IDisposable
 {
@@ -185,7 +185,7 @@ public sealed class ManagedRuntimeSteamCmdFailureTests : IDisposable
         Assert.Empty(ManagedDedicatedServerRuntimeResolver.DescribeMissingSteamCmdLibraries());
     }
 
-    // QSR-27: SteamCMD that prepares its runtime, logs each call and fails app_update with exit code 5 when told to.
+    // SteamCMD that prepares its runtime, logs each call and fails app_update with exit code 5 when told to.
     private const string UpdateScript =
         "#!/bin/sh\necho \"$*\" >> \"$(dirname \"$0\")/calls.log\"\n"
         + "case \"$*\" in *app_update*) test -e \"$(dirname \"$0\")/fail\" && exit 5;; esac\n"
@@ -194,7 +194,7 @@ public sealed class ManagedRuntimeSteamCmdFailureTests : IDisposable
     private string[] SteamCmdCalls() =>
         File.Exists(Path.Combine(_root, "SteamCMD", "calls.log")) ? File.ReadAllLines(Path.Combine(_root, "SteamCMD", "calls.log")) : [];
 
-    // QSR-27: a game update left the managed Dedicated Server on the old build, because only startup and the
+    // A game update left the managed Dedicated Server on the old build, because only startup and the
     // manual check updated it, and every new cluster copied that build. Cluster setup now updates it first.
     [Theory]
     [InlineData(DedicatedServerLaunchUpdateMode.Update, false)]

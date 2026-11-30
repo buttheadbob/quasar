@@ -19,6 +19,11 @@
                           Size="QuasarSize.Small"
                           StartIcon="@QuasarIcons.ContentCopy"
                           OnClick="copier.CopyAsync">@copier.CopyLabel</QuasarButton>
+            @if (copier.CopyStatus is { Length: > 0 } copyStatus)
+            {
+                @* The status region of the table already says this to a screen reader. *@
+                <span class="quasar-table-copystatus" aria-hidden="true">@copyStatus</span>
+            }
         }
 
         @if (table.ColumnChooser && (table.CanReorder || table._columns.Any(column => column.Hideable)))

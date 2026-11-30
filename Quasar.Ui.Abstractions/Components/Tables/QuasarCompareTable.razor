@@ -148,17 +148,45 @@
 
     private object?[] _recordKeys = [];
 
+    // What the totals column shows when no field has an aggregate: nothing, and nothing is built for it.
+    private static readonly Dictionary<QuasarTableColumnInfo<T>, string> NoTotals = [];
+
+    // The text each drawn record's selection box and move buttons carry, worked out once for a render.
+    private string?[] _recordSelectLabels = [];
+
+    private string[] _recordTitles = [];
+
+    private string?[] _recordMoveUp = [];
+
+    private string?[] _recordMoveDown = [];
+
     private void ReadRecordKeys()
     {
         var count = Math.Max(0, LastRecord - FirstRecord + 1);
-        _recordRawKeys = new string?[count];
-        _recordKeys = new object?[count];
+
+        // The lists are kept while the number of records drawn stays the same, which it does at every scroll step.
+        if (_recordRawKeys.Length != count)
+        {
+            _recordRawKeys = new string?[count];
+            _recordKeys = new object?[count];
+            _recordTitles = new string[count];
+            _recordSelectLabels = new string?[count];
+            _recordMoveUp = new string?[count];
+            _recordMoveDown = new string?[count];
+        }
+
         BeginRowKeys();
         for (var offset = 0; offset < count; offset++)
         {
             var item = _items[FirstRecord + offset];
             _recordRawKeys[offset] = RowKey is null || item is null ? null : RowKey(item);
             _recordKeys[offset] = KeyFor(_recordRawKeys[offset], FirstRecord + offset);
+
+            var title = RecordTitle(item);
+            _recordTitles[offset] = title;
+            _recordSelectLabels[offset] = SelectionMode == QuasarTableSelectionMode.None ? null : $"{SelectRowLabel} {title}";
+            _recordMoveUp[offset] = RowReorderShown ? MoveUpText(title) : null;
+            _recordMoveDown[offset] = RowReorderShown ? MoveDownText(title) : null;
         }
     }
 
@@ -176,7 +204,7 @@
 
         <thead>
             @{
-                var sums = HasAggregates ? AggregateTexts() : new Dictionary<QuasarTableColumnInfo<T>, string>();
+                var sums = HasAggregates ? AggregateTexts() : NoTotals;
             }
 
             @if (Rich?.GroupBy is { } groupBy)
@@ -202,7 +230,7 @@
                         <input type="checkbox"
                                id="@_selectAllId"
                                aria-label="@SelectAllLabel"
-                               checked="@(PageSelectionState == "all")"
+                               checked="@(DrawnPageSelectionState == "all")"
                                @onchange="args => SelectPageAsync(args.Value is true)" />
                     </th>
                 }
@@ -220,16 +248,18 @@
                 {
                     var item = _items[index];
                     var position = RowPosition(index);
-                    var title = RecordTitle(item);
-                    <th @key="_recordKeys[index - FirstRecord]" data-quasar-win-index="@(Windowed ? index : null)" aria-colindex="@(Windowed ? index + 2 : null)" scope="col" class="@(IsSelected(item) ? "is-selected" : null)"
+                    var offset = index - FirstRecord;
+                    var title = _recordTitles[offset];
+                    var selected = IsSelected(item, _recordRawKeys[offset]);
+                    <th @key="_recordKeys[offset]" data-quasar-win-index="@(Windowed ? index : null)" aria-colindex="@(Windowed ? index + 2 : null)" scope="col" class="@(selected ? "is-selected" : null)"
                         data-quasar-reorder-item="@(RowReorderShown ? string.Empty : null)"
                         @ondragover:preventDefault="@CanMoveRows" @ondrop="RowDropHandler(index, _recordKeys[index - FirstRecord])">
                         @if (SelectionMode != QuasarTableSelectionMode.None)
                         {
                             <input type="@(SelectionMode == QuasarTableSelectionMode.Single ? "radio" : "checkbox")"
                                    name="@(SelectionMode == QuasarTableSelectionMode.Single ? _selectAllId : null)"
-                                   aria-label="@($"{SelectRowLabel} {title}")"
-                                   checked="@IsSelected(item)"
+                                   aria-label="@_recordSelectLabels[offset]"
+                                   checked="@selected"
                                    @onchange="args => SelectRowAsync(item, SelectionMode == QuasarTableSelectionMode.Single || args.Value is true)" />
                         }
 
@@ -239,15 +269,15 @@
                                   title="@(CanMoveRows ? RowMoveHint : RowReorderBlockedLabel)"
                                   @ondragstart="RowDragStartHandler(index, item, _recordKeys[index - FirstRecord])" @ondragend="RowDragEndHandler"><QuasarIcon Icon="@QuasarIcons.DragIndicator" /></span>
                             <button type="button" id="@RowButtonId(position, "up")" class="quasar-icon-button quasar-table-move"
-                                    title="@(CanMoveRows ? MoveUpText(title) : RowReorderBlockedLabel)"
-                                    aria-label="@MoveUpText(title)"
+                                    title="@(CanMoveRows ? _recordMoveUp[offset] : RowReorderBlockedLabel)"
+                                    aria-label="@_recordMoveUp[offset]"
                                     disabled="@(!CanMoveRows || position == 0)"
                                     @onclick="() => MoveRowAsync(position, position - 1, item, RowUp)">
                                 <QuasarIcon Icon="@QuasarIcons.ArrowBack" />
                             </button>
                             <button type="button" id="@RowButtonId(position, "down")" class="quasar-icon-button quasar-table-move"
-                                    title="@(CanMoveRows ? MoveDownText(title) : RowReorderBlockedLabel)"
-                                    aria-label="@MoveDownText(title)"
+                                    title="@(CanMoveRows ? _recordMoveDown[offset] : RowReorderBlockedLabel)"
+                                    aria-label="@_recordMoveDown[offset]"
                                     disabled="@(!CanMoveRows || position >= _totalItems - 1)"
                                     @onclick="() => MoveRowAsync(position, position + 1, item, RowDown)">
                                 <QuasarIcon Icon="@QuasarIcons.ArrowForward" />

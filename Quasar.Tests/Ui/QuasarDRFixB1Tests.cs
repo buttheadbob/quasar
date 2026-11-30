@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Quasar.Tests.Ui;
 
-// Fixes after the deep review (stage 2) for the table family (fix agent DR-B1).
+// Regression tests for the table family.
 public sealed class QuasarDRFixB1Tests
 {
     private sealed record Row(string Id, string Name, int Load);
@@ -19,6 +19,15 @@ public sealed class QuasarDRFixB1Tests
         var context = new BunitContext();
         context.JSInterop.Mode = JSRuntimeMode.Loose;
         return context;
+    }
+
+    private static string Between(string text, string start, string end)
+    {
+        var from = text.IndexOf(start, StringComparison.Ordinal);
+        Assert.True(from >= 0, "not found: " + start);
+        var to = text.IndexOf(end, from + start.Length, StringComparison.Ordinal);
+        Assert.True(to > from, "not found after the start: " + end);
+        return text[from..to];
     }
 
     private static RenderFragment NameAndLoad() => builder =>
@@ -33,7 +42,7 @@ public sealed class QuasarDRFixB1Tests
 
     private static Task<string> TextOfAsync(params string[] parts) => QuasarSourceText.ReadCodeAsync(parts);
 
-    // ---- B1-F1: Alt and an arrow on a heading is taken from the browser; a filter box keeps its own keys ----
+    // ---- Alt and an arrow on a heading is taken from the browser; a filter box keeps its own keys ----
 
     [Fact]
     public void AMovableHeadingIsMarkedSoTheScriptCanTakeAltArrowFromTheBrowser()
@@ -68,19 +77,20 @@ public sealed class QuasarDRFixB1Tests
         Assert.Contains("event.stopPropagation()", block, StringComparison.Ordinal);
     }
 
-    // ---- B3-F1: the resized classes survive a render that rewrites the class attribute ----
+    // ---- The resized classes survive a render that rewrites the class attribute ----
 
     [Fact]
     public async Task TheScriptPutsTheResizedClassesBackWhenTheClassAttributeIsRewritten()
     {
         var script = await TextOfAsync("Quasar", "wwwroot", "quasar-ui.js");
 
-        Assert.Contains("data-quasar-resized", script, StringComparison.Ordinal);
-        Assert.Contains("new MutationObserver", script[script.IndexOf("keepResizedClasses", StringComparison.Ordinal)..], StringComparison.Ordinal);
-        Assert.Contains("attributeFilter: ['class']", script, StringComparison.Ordinal);
+        var block = Between(script, "const keepResizedClasses", "const freeze = (heading)");
+        Assert.Contains("data-quasar-resized", block, StringComparison.Ordinal);
+        Assert.Contains("new MutationObserver", block, StringComparison.Ordinal);
+        Assert.Contains("attributeFilter: ['class']", block, StringComparison.Ordinal);
     }
 
-    // ---- B1-F3: two columns with one key are logged ----
+    // ---- Two columns with one key are logged ----
 
     [Fact]
     public void TwoColumnsWithTheSameKeyAreLoggedOnce()
@@ -93,9 +103,9 @@ public sealed class QuasarDRFixB1Tests
             {
                 for (var index = 0; index < 2; index++)
                 {
-                    builder.OpenComponent<QuasarTableColumn<Row>>(index * 3);
-                    builder.AddAttribute(index * 3 + 1, "Title", "Max");
-                    builder.AddAttribute(index * 3 + 2, "CellText", (Func<Row, string?>)(r => r.Name));
+                    builder.OpenComponent<QuasarTableColumn<Row>>(0);
+                    builder.AddAttribute(1, "Title", "Max");
+                    builder.AddAttribute(2, "CellText", (Func<Row, string?>)(r => r.Name));
                     builder.CloseComponent();
                 }
             })));
@@ -113,7 +123,7 @@ public sealed class QuasarDRFixB1Tests
         Assert.DoesNotContain(capture.Messages, message => message.Contains("more than one column", StringComparison.Ordinal));
     }
 
-    // ---- B1-F4: OnRowClick on a compare table is logged ----
+    // ---- OnRowClick on a compare table is logged ----
 
     [Fact]
     public void OnRowClickOnACompareTableIsLoggedLikeTheOtherRowParameters()
@@ -128,7 +138,7 @@ public sealed class QuasarDRFixB1Tests
         Assert.Contains(capture.Messages, message => message.Contains("does not use RowClass, RowAttributes, OnRowClick", StringComparison.Ordinal));
     }
 
-    // ---- B1-F5: the table's own attributes win over an extra attribute of the same name ----
+    // ---- The table's own attributes win over an extra attribute of the same name ----
 
     [Fact]
     public void ExtraAttributesCannotReplaceTheWrapperAttributesTheTableSets()
@@ -180,7 +190,7 @@ public sealed class QuasarDRFixB1Tests
         Assert.Equal("kept", cell.GetAttribute("data-x"));
     }
 
-    // ---- B1-F6: aria-sort only on a heading that can sort ----
+    // ---- Aria-sort only on a heading that can sort ----
 
     [Fact]
     public void AHeadingThatCannotSortHasNoAriaSort()
@@ -204,7 +214,7 @@ public sealed class QuasarDRFixB1Tests
         Assert.Null(headings[1].GetAttribute("aria-sort"));
     }
 
-    // ---- B1-F7: no empty heading cells ----
+    // ---- No empty heading cells ----
 
     [Fact]
     public void TheSpacersInAGroupRowAndInACompareCornerAreCellsNotEmptyHeadings()
@@ -232,13 +242,13 @@ public sealed class QuasarDRFixB1Tests
         Assert.Single(compare.FindAll("td.quasar-compare-corner"));
     }
 
-    // ---- B1-F9: the end buttons of the pager keep focus ----
+    // ---- The end buttons of the pager keep focus ----
 
     [Fact]
     public async Task TheEndButtonsOfThePagerUseAriaDisabledAndIgnoreTheClick()
     {
         var raised = new List<int>();
-        using var context = Context();
+        await using var context = Context();
         using var cut = context.Render<QuasarTablePager>(p => p
             .Add(x => x.Page, 1)
             .Add(x => x.PageSize, 10)
@@ -273,7 +283,7 @@ public sealed class QuasarDRFixB1Tests
         Assert.Empty(cut.FindAll("button[disabled]"));
     }
 
-    // ---- B1-F11: the tab stop of a navigable table has a role and a name ----
+    // ---- The tab stop of a navigable table has a role and a name ----
 
     [Fact]
     public void ACellNavigableTableWithACaptionIsAGroupNamedByIt()
@@ -296,13 +306,13 @@ public sealed class QuasarDRFixB1Tests
         Assert.Null(cut.Find(".quasar-table-wrap").GetAttribute("role"));
     }
 
-    // ---- B1-F12: a compare table asks RowKey once for each record in a render ----
+    // ---- A compare table asks RowKey once for each record in a render ----
 
     [Fact]
     public async Task ACompareTableAsksRowKeyOncePerRecordAndNotOncePerField()
     {
         var calls = 0;
-        using var context = Context();
+        await using var context = Context();
         using var cut = context.Render<QuasarCompareTable<Row>>(p => p
             .Add(x => x.Items, Rows)
             .Add(x => x.RowKey, (Func<Row, string>)(r => { calls++; return r.Id; }))
@@ -313,28 +323,29 @@ public sealed class QuasarDRFixB1Tests
         await cut.InvokeAsync(() => cut.Instance.ReloadAsync());
         cut.Render();
 
-        // Two fields and three records: before the fix every record was asked for in the heading and in each field.
-        Assert.InRange(calls, 1, Rows.Length * 2);
+        // Two fields and three records: before the fix every record was asked for in the heading and in each field. Each
+        // render now asks once for each record, so the two renders above ask at least once per record.
+        Assert.InRange(calls, Rows.Length, Rows.Length * 2);
         Assert.Equal(Rows.Length, cut.FindAll("thead th[scope=col]:not(.quasar-compare-corner)").Count);
     }
 
-    // ---- B1-F14, F2: one total order for a column that mixes types ----
+    // ---- One total order for a column that mixes types ----
 
     [Fact]
     public void MixedTypesFormATotalOrderNumbersBeforeText()
     {
-        object[] values = [9, 10, "9", 5.5, "b", "a", 2m, true, new DateTime(2026, 1, 1), new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), new object()];
+        object?[] values = [null, 9, 10, "9", 5.5, "b", "a", 2m, true, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), new object()];
         var comparer = QuasarNullsLastComparer.Ascending;
 
-        foreach (var x in values)
+        foreach (var first in values)
         {
-            foreach (var y in values)
+            foreach (var second in values)
             {
-                Assert.Equal(Math.Sign(comparer.Compare(x, y)), -Math.Sign(comparer.Compare(y, x)));
-                foreach (var z in values)
+                Assert.Equal(Math.Sign(comparer.Compare(first, second)), -Math.Sign(comparer.Compare(second, first)));
+                foreach (var third in values)
                 {
-                    if (comparer.Compare(x, y) <= 0 && comparer.Compare(y, z) <= 0)
-                        Assert.True(comparer.Compare(x, z) <= 0, $"{x} <= {y} <= {z} but not {x} <= {z}");
+                    if (comparer.Compare(first, second) <= 0 && comparer.Compare(second, third) <= 0)
+                        Assert.True(comparer.Compare(first, third) <= 0, $"{first} <= {second} <= {third} but not {first} <= {third}");
                 }
             }
         }
@@ -365,7 +376,7 @@ public sealed class QuasarDRFixB1Tests
         Assert.Equal([5.5, 9, 10], forward.Take(3).Select(Convert.ToDouble).ToArray());
     }
 
-    // ---- B1-F15: a column outside a table draws nothing and logs ----
+    // ---- A column outside a table draws nothing and logs ----
 
     [Fact]
     public void AColumnOutsideATableDrawsNothingAndLogsOnce()
@@ -378,7 +389,7 @@ public sealed class QuasarDRFixB1Tests
         Assert.Contains(capture.Messages, message => message.Contains("outside a QuasarTable", StringComparison.Ordinal));
     }
 
-    // ---- P17B-2: a differing field has a visible mark ----
+    // ---- A differing field has a visible mark ----
 
     [Fact]
     public void ADifferingFieldOfACompareTableHasAVisibleMark()
@@ -393,13 +404,13 @@ public sealed class QuasarDRFixB1Tests
         Assert.Empty(cut.FindAll("tr:not(.is-different) td .quasar-compare-mark"));
     }
 
-    // ---- P17B-6: "Loading" goes through the live region that is always in the page ----
+    // ---- "Loading" goes through the live region that is always in the page ----
 
     [Fact]
     public async Task LoadingIsSaidThroughTheAlwaysPresentLiveRegionNotAnInsertedOne()
     {
         var pending = new TaskCompletionSource<QuasarTableData<Row>>();
-        using var context = Context();
+        await using var context = Context();
         using var cut = context.Render<QuasarTable<Row>>(p => p
             .Add(x => x.LoadData, async (_, _) => await pending.Task.WaitAsync(CancellationToken.None))
             .Add(x => x.HeaderContent, NameAndLoad()));
@@ -412,7 +423,7 @@ public sealed class QuasarDRFixB1Tests
         await cut.WaitForAssertionAsync(() => Assert.Empty(cut.FindAll(".quasar-table-progress")));
     }
 
-    // ---- P17B-7: the column list is not named twice ----
+    // ---- The column list is not named twice ----
 
     [Fact]
     public void TheColumnListInsideTheColumnMenuIsNotNamedAgain()
@@ -424,12 +435,12 @@ public sealed class QuasarDRFixB1Tests
         Assert.DoesNotContain(cut.FindAll(".quasar-multiselect-options"), list => list.HasAttribute("aria-label"));
     }
 
-    // ---- P17B-24: a reload that no window reads leaves nothing behind ----
+    // ---- A reload that no window reads leaves nothing behind ----
 
     [Fact]
     public async Task AReloadOfAnInMemoryGridDoesNotLeaveTheKeepRowsMarkSet()
     {
-        using var context = Context();
+        await using var context = Context();
         using var cut = context.Render<QuasarDataGrid<Row>>(p => p.Add(x => x.Items, Rows).Add(x => x.HeaderContent, NameAndLoad()));
 
         await cut.InvokeAsync(() => cut.Instance.ReloadAsync());
@@ -437,7 +448,7 @@ public sealed class QuasarDRFixB1Tests
         Assert.False(cut.Instance._keepRows);
     }
 
-    // ---- P17B-25: a symbol alone is no request ----
+    // ---- A symbol alone is no request ----
 
     [Theory]
     [InlineData("=")]
@@ -458,7 +469,7 @@ public sealed class QuasarDRFixB1Tests
         Assert.False(QuasarTableFilter.Matches("abcd", "=abc"));
     }
 
-    // ---- P17D2-17: the refusal of an "on" name says why ----
+    // ---- The refusal of an "on" name says why ----
 
     [Fact]
     public void ARowAttributeThatStartsWithOnIsRefusedWithAMessageThatSaysSo()
@@ -467,7 +478,7 @@ public sealed class QuasarDRFixB1Tests
         using var context = Context();
         using var cut = context.Render<QuasarTable<Row>>(p => p
             .Add(x => x.Items, Rows)
-            .Add(x => x.RowAttributes, (Func<Row, IReadOnlyDictionary<string, object>?>)(_ => new Dictionary<string, object> { ["online"] = "yes" }))
+            .Add(x => x.RowAttributes, (Func<Row, IReadOnlyDictionary<string, object>?>)(_ => new Dictionary<string, object>(StringComparer.Ordinal) { ["online"] = "yes" }))
             .Add(x => x.HeaderContent, NameAndLoad()));
 
         Assert.Contains(capture.Messages, message => message.Contains("'online'", StringComparison.Ordinal)

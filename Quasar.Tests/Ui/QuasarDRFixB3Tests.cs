@@ -2,10 +2,9 @@ using Xunit;
 
 namespace Quasar.Tests.Ui;
 
-// Fixes after the deep review (stage 2) for the page script and stylesheet (fix agent DR-B3). The script and the stylesheet run
-// only in a browser: the behaviour is checked by the headless harness (checks-b3.mjs, ids DRB3-*, three engines, each check
-// also run against the files before the fix). These tests are the cheap tripwire that keeps each fix in the files: every
-// pin reads the file as code (comments dropped, white space collapsed) and, where it can, the block it belongs to.
+// Tests for the page script and stylesheet. The script and the stylesheet run only in a browser, and no browser run for
+// these checks is recorded in this repository: these tests are a tripwire that keeps each fix in the files. Every pin
+// reads the file as code (comments dropped, white space collapsed) and, where it can, the block it belongs to.
 public sealed class QuasarDRFixB3Tests
 {
     private static Task<string> ScriptAsync() => QuasarSourceText.ReadCodeAsync("Quasar", "wwwroot", "quasar-ui.js");
@@ -21,7 +20,7 @@ public sealed class QuasarDRFixB3Tests
         return text[from..to];
     }
 
-    // ---- B3-F3: one guarded way to ask whether a popover is open ----
+    // ---- One guarded way to ask whether a popover is open ----
 
     [Fact]
     public async Task EveryPopoverOpenTestGoesThroughTheGuardedHelper()
@@ -44,7 +43,7 @@ public sealed class QuasarDRFixB3Tests
         Assert.Equal(0, Count(script, "CSS.escape(menu.id)"));
     }
 
-    // ---- B3-F2, F5: submenus ----
+    // ---- Submenus ----
 
     [Fact]
     public async Task FocusLeavingASubmenuClosesEveryMenuOfTheChainThatDoesNotHoldTheNextTarget()
@@ -65,31 +64,31 @@ public sealed class QuasarDRFixB3Tests
         Assert.Contains("if (event.key === closeKey && !target.closest('input, textarea, select, [contenteditable=\"true\"]')) {", script, StringComparison.Ordinal);
     }
 
-    // ---- B3-F4, B3-F5: Escape ----
+    // ---- Escape ----
 
     [Fact]
     public async Task EscapeThatDismissesAShownHoverTooltipIsUsedUpByIt()
     {
         var script = await ScriptAsync();
-        var block = Between(script, "if (event.key === 'Escape') { let dismissed = false;", "});\n".Trim());
+        var block = Between(script, "if (event.key === 'Escape') { let dismissed = false;", "const tabOwnKeys");
 
         Assert.Contains(".quasar-tip:not([data-quasar-tip-click]):hover, .quasar-tip:not([data-quasar-tip-click]):focus-within", block, StringComparison.Ordinal);
         Assert.Contains("Number.parseFloat(getComputedStyle(text).opacity) > 0", block, StringComparison.Ordinal);
-        Assert.Contains("if (dismissed) event.preventDefault();", script, StringComparison.Ordinal);
+        Assert.Contains("if (dismissed) event.preventDefault();", block, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task ALockedModalDialogCancelsEscapeWhenFocusFellToTheBody()
     {
         var script = await ScriptAsync();
-        var block = Between(script, "state.keydown = event => {", "if (!(event.target instanceof Element) || !dialog.contains(event.target)) return;");
+        var block = Between(script, "state.keydown = event => {", "const editingRow = editingRowOf(event);");
 
         Assert.Contains("if (modal && options.closeOnEscapeKey === false && (event.target === document.body || event.target === document.documentElement) && openModals[openModals.length - 1] === state) { event.preventDefault(); return; }", block, StringComparison.Ordinal);
         Assert.Contains("openModals.push(state);", script, StringComparison.Ordinal);
         Assert.Contains("openModals.splice(modalIndex, 1);", script, StringComparison.Ordinal);
     }
 
-    // ---- C-F4 (script side): modifier combinations belong to the browser ----
+    // ---- Modifier combinations belong to the browser ----
 
     [Fact]
     public async Task TheTabAndMenuKeysLeaveAltCtrlAndMetaCombinationsAlone()
@@ -101,7 +100,7 @@ public sealed class QuasarDRFixB3Tests
         Assert.Contains("if (menu && menuKeys.has(event.key) && plainKey(event) && !inField) {", script, StringComparison.Ordinal);
     }
 
-    // ---- P17-03, P17-12 ----
+    // ---- Showing an element that cannot be shown ----
 
     [Fact]
     public async Task ShowingAnElementThatCannotBeShownThrowsSoTheHostFinishesTheEntry()
@@ -118,8 +117,8 @@ public sealed class QuasarDRFixB3Tests
     {
         var script = await ScriptAsync();
 
-        Assert.Contains("document.addEventListener('keydown', () => { pointerIsDown = false; }, true);", script, StringComparison.Ordinal);
-        Assert.Contains("window.addEventListener('blur', () => { pointerIsDown = false; });", script, StringComparison.Ordinal);
+        Assert.Contains("document.addEventListener('keydown', () => { pointerIsDown = false; cancelPendingMenu?.(); }, true);", script, StringComparison.Ordinal);
+        Assert.Contains("window.addEventListener('blur', () => { pointerIsDown = false; cancelPendingMenu?.(); });", script, StringComparison.Ordinal);
     }
 
     // ---- stylesheet ----
@@ -145,8 +144,8 @@ public sealed class QuasarDRFixB3Tests
         Assert.Contains(".quasar-input-adornment.is-start { inset-inline-start: 6px; pointer-events: none; }", css, StringComparison.Ordinal);
         Assert.Contains(".quasar-input-action.is-clear { inset-inline-end: 6px; }", css, StringComparison.Ordinal);
         Assert.Contains(".quasar-input-control.has-end-pair .quasar-input-action.is-clear { inset-inline-end: 32px; }", css, StringComparison.Ordinal);
-        Assert.Contains("padding-inline-start: 32px;", css, StringComparison.Ordinal);
-        Assert.Contains("padding-inline-end: 58px;", css, StringComparison.Ordinal);
+        Assert.Contains(".quasar-input-control.has-start input:not([type=\"checkbox\"], [type=\"radio\"]) { padding-inline-start: 32px; }", css, StringComparison.Ordinal);
+        Assert.Contains(".quasar-input-control.has-end-pair input:not([type=\"checkbox\"], [type=\"radio\"]) { padding-inline-end: 58px; }", css, StringComparison.Ordinal);
         Assert.Contains(".quasar-timeline-item:not(:last-child)::before { content: \"\"; position: absolute; top: 20px; bottom: 0; inset-inline-start: 9px;", css, StringComparison.Ordinal);
         foreach (var rule in new[] { ".quasar-list-item {", ".quasar-menu-item {", ".quasar-step-body, .quasar-step-button {", ".quasar-multiselect-summary {" })
         {

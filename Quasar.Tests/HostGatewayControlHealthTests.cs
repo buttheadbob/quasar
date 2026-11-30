@@ -9,7 +9,7 @@ using HostApp = Host::Quasar.Host;
 
 namespace Quasar.Tests;
 
-// SE-1171: after a persistence failure the Gateway stays alive and answers every control request with 503
+// After a persistence failure the Gateway stays alive and answers every control request with 503
 // registry_persistence_failed. The Host only respawned a Gateway whose process exited, so nothing restarted it.
 // The stub Gateway is a sleeping process; a listener on its control endpoint plays the answers.
 public sealed class HostGatewayControlHealthTests : IDisposable
@@ -20,7 +20,7 @@ public sealed class HostGatewayControlHealthTests : IDisposable
     );
     private volatile string _answer = "healthy";
 
-    // SE-1422: /registry/status is an admin route; a probe without the admin bearer is logged as a refusal.
+    // /registry/status is an admin route; a probe without the admin bearer is logged as a refusal.
     private readonly string _tokenVariable = "QSR_MANAGED_TEST_" + Guid.NewGuid().ToString("N");
     private readonly string _token = Guid.NewGuid().ToString("N");
     private int _probes;

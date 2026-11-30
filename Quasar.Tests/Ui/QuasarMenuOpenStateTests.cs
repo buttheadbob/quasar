@@ -543,6 +543,8 @@ public sealed class QuasarMenuOpenStateTests
         first.SetException(new InvalidOperationException("older load failed"));
         await opening;
 
+        // The replaced load has nothing to report: the newer one is still running and keeps its busy state.
+        Assert.False(context.Renderer.UnhandledException.IsCompleted, "The replaced load was reported as an error.");
         Assert.Equal("true", cut.Find("button[aria-haspopup=menu]").GetAttribute("aria-busy"));
 
         second.SetResult();

@@ -91,10 +91,13 @@
     [Parameter] public string EndLabel { get; set; } = "To";
 
     /// <summary>Message shown when the end is before the start.</summary>
-    [Parameter] public string OrderMessage { get; set; } = "The end date must not be before the start date.";
+    [Parameter] public string OrderMessage { get; set; } = DefaultOrderMessage;
 
     /// <summary>Message shown when an end falls on a date that <see cref="DisabledDate"/> rules out.</summary>
-    [Parameter] public string DisabledMessage { get; set; } = "Choose dates that are available.";
+    [Parameter] public string DisabledMessage { get; set; } = DefaultDisabledMessage;
+
+    private const string DefaultOrderMessage = "The end date must not be before the start date.";
+    private const string DefaultDisabledMessage = "Choose dates that are available.";
 
     /// <summary>A required range needs both dates.</summary>
     protected override bool IsEmpty(QuasarDateRange value) => value.Start is null || value.End is null;
@@ -114,12 +117,12 @@
     private async ValueTask<QuasarValidationResult> ValidateRangeAsync(QuasarDateRange range, CancellationToken token)
     {
         if (range.Start is { } start && range.End is { } end && end < start)
-            return OrderMessage;
+            return string.IsNullOrWhiteSpace(OrderMessage) ? DefaultOrderMessage : OrderMessage;
 
         if ((range.Start is { } first && (DisabledDate?.Invoke(first) ?? false))
             || (range.End is { } last && (DisabledDate?.Invoke(last) ?? false)))
         {
-            return DisabledMessage;
+            return string.IsNullOrWhiteSpace(DisabledMessage) ? DefaultDisabledMessage : DisabledMessage;
         }
 
         return _custom is null ? QuasarValidationResult.Valid : await _custom(range, token);

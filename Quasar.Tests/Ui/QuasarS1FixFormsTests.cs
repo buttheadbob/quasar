@@ -9,13 +9,13 @@ using Xunit;
 namespace Quasar.Tests.Ui;
 
 /// <summary>
-/// Fix pass after deep review round 3, agent S1-F (forms): the combobox choice by letter case, the autocomplete after a pick,
+/// Regression tests for forms: the combobox choice by letter case, the autocomplete after a pick,
 /// the checkbox's mixed state, the multi-select trigger name, a date year above 9999, the one-time-code input element and the
 /// form's log text.
 /// </summary>
 public sealed class QuasarS1FixFormsTests
 {
-    // kit-1 CR-1: options that differ only in letter case can both be picked from the list.
+    // Options that differ only in letter case can both be picked from the list.
     [Fact]
     public async Task ComboboxPicksTheOptionWhoseTextWasClickedWhenAnotherDiffersOnlyInCase()
     {
@@ -30,10 +30,10 @@ public sealed class QuasarS1FixFormsTests
         await cut.WaitForAssertionAsync(() => Assert.Equal(2, cut.FindAll("li[role=option]").Count));
         await cut.FindAll("li[role=option]")[1].ClickAsync();
 
-        await cut.WaitForAssertionAsync(() => Assert.Equal(new[] { 2 }, chosen));
+        await cut.WaitForAssertionAsync(() => Assert.Equal([2], chosen));
     }
 
-    // kit-1 CR-1: typed text that matches no option exactly still ignores the letter case (positive control).
+    // Typed text that matches no option exactly still ignores the letter case (positive control).
     [Fact]
     public async Task ComboboxStillIgnoresCaseForTypedText()
     {
@@ -46,12 +46,14 @@ public sealed class QuasarS1FixFormsTests
 
         var typing = cut.Find("input").InputAsync(new ChangeEventArgs { Value = "pro" });
         await cut.Find("input").BlurAsync(new FocusEventArgs());
-        await typing;
 
-        Assert.Equal(new[] { 2 }, chosen);
+        // Bounded: a search pause that never ends fails here instead of hanging the test run.
+        await typing.WaitAsync(QuasarTestWait.Gate, TimeProvider.System);
+
+        Assert.Equal([2], chosen);
     }
 
-    // kit-1 CR-2: after a pick, Down Arrow asks for the suggestions of the picked text instead of showing the old list.
+    // After a pick, Down Arrow asks for the suggestions of the picked text instead of showing the old list.
     [Fact]
     public async Task AutocompleteSearchesAgainWhenDownArrowFollowsAPick()
     {
@@ -80,7 +82,7 @@ public sealed class QuasarS1FixFormsTests
         Assert.Equal("alpha", searched[^1]);
     }
 
-    // kit-1 CR-7 (documented behaviour): a page that passes Indeterminate without binding it gets the mixed state back on its next draw.
+    // a page that passes Indeterminate without binding it gets the mixed state back on its next draw.
     [Fact]
     public async Task CheckboxMixedStateReturnsForAPageThatDoesNotClearItsFlag()
     {
@@ -93,7 +95,7 @@ public sealed class QuasarS1FixFormsTests
             .Add(x => x.IndeterminateChanged, EventCallback.Factory.Create<bool>(this, cleared.Add)));
 
         await cut.Find("input").ChangeAsync(new ChangeEventArgs { Value = true });
-        Assert.Equal(new[] { false }, cleared);
+        Assert.Equal([false], cleared);
 
         // The page still says true on its next draw: the box is mixed again, as the XML documentation states.
         cut.Render(p => p.Add(x => x.Label, "All").Add(x => x.Indeterminate, true));
@@ -101,7 +103,7 @@ public sealed class QuasarS1FixFormsTests
             call => call.Identifier == "quasarUi.setIndeterminate" && Equals(call.Arguments[1], true))));
     }
 
-    // kit-2 KIT2-CR-1: a multi-select with no Label names its trigger button.
+    // a multi-select with no Label names its trigger button.
     [Fact]
     public void MultiSelectWithoutALabelNamesItsTriggerButton()
     {
@@ -114,7 +116,7 @@ public sealed class QuasarS1FixFormsTests
         Assert.Equal("Choices", cut.Find("button.quasar-popover-trigger").GetAttribute("aria-label"));
     }
 
-    // kit-2 KIT2-CR-1: the name follows ChoicesLabel, and a Label or the page's own aria-label is not replaced.
+    // the name follows ChoicesLabel, and a Label or the page's own aria-label is not replaced.
     [Fact]
     public void MultiSelectTriggerNameFollowsChoicesLabelAndYieldsToALabelOrAriaLabel()
     {
@@ -145,7 +147,7 @@ public sealed class QuasarS1FixFormsTests
         Assert.Equal("My servers", own.Find("button.quasar-popover-trigger").GetAttribute("aria-label"));
     }
 
-    // kit-2 KIT2-CR-2: a year the browser can produce but DateOnly cannot hold is said, and the field is not valid meanwhile.
+    // a year the browser can produce but DateOnly cannot hold is said, and the field is not valid meanwhile.
     [Fact]
     public async Task ADateWithAYearAbove9999IsAnErrorNotSilentlyDropped()
     {
@@ -169,7 +171,7 @@ public sealed class QuasarS1FixFormsTests
         Assert.Equal(new DateOnly?[] { new DateOnly(2027, 1, 2) }, values);
     }
 
-    // kit-2 KIT2-CR-2: a new value from the page, and a cleared field, also end the message; a locked field never gets one.
+    // a new value from the page, and a cleared field, also end the message; a locked field never gets one.
     [Fact]
     public async Task TheDateErrorGoesWithANewPageValueOrAnEmptiedFieldAndALockedFieldHasNone()
     {
@@ -197,7 +199,7 @@ public sealed class QuasarS1FixFormsTests
         Assert.True(locked.Instance.IsValid);
     }
 
-    // kit-2 KIT2-CR-3: a rejected key writes the cleaned text into the input through the script and does not recreate it (a
+    // a rejected key writes the cleaned text into the input through the script and does not recreate it (a
     // recreated input would be focused again; the focus call is the sign of that).
     [Fact]
     public async Task OtpKeepsItsInputElementWhenAKeyIsRejected()
@@ -212,10 +214,13 @@ public sealed class QuasarS1FixFormsTests
 
         await cut.WaitForAssertionAsync(() => Assert.Contains(context.JSInterop.Invocations,
             call => call.Identifier == "quasarUi.resetInputValue" && Equals(call.Arguments[0], "code") && Equals(call.Arguments[1], "A")));
+
+        // A focus call made after the reset would arrive through a later dispatcher turn, so the absence is read after a drain.
+        await QuasarFieldClock.DrainAsync(cut);
         Assert.DoesNotContain(context.JSInterop.Invocations, call => call.Identifier == "quasarUi.focus");
     }
 
-    // kit-2 KIT2-CR-3: text that is already clean needs no correction (positive control for the call above).
+    // text that is already clean needs no correction (positive control for the call above).
     [Fact]
     public async Task OtpWritesNothingIntoTheInputWhenTheTextIsAlreadyClean()
     {

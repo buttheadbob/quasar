@@ -86,13 +86,11 @@
     private readonly HashSet<string> _panelKeys = new(StringComparer.Ordinal);
 
     // Blazor throws while drawing when two kept panels have the same key, so a tab Id used twice is matched by position.
+    // The log already says so once when the tabs change (RebuildViews), so this adds no second line for the same mistake.
     private object PanelKey(string? id, int index)
     {
         if (id is not null && _panelKeys.Add(id))
             return id;
-
-        if (Warnings.Claim("tab-id", id is null ? "null" : "duplicate"))
-            Warnings.Warning("Quasar QuasarTabs: two tabs have the same Id (or none); their kept panels are matched by position. Give every tab its own Id.");
 
         return new QuasarDrawnPosition(index);
     }
@@ -243,10 +241,11 @@
     private string? WrapStyle(int position, string? tip) =>
         tip is null ? null : "anchor-name:" + TipAnchor(position);
 
-    // The text of a tab's tooltip: the reason a disabled tab is off, or the tooltip of an enabled one.
+    // The text of a tab's tooltip: the reason a disabled tab is off, or the tooltip of an enabled one. A blank reason
+    // counts as no reason, so the tab's tooltip is used, as its own doc says.
     private static string? TipText(QuasarTabItem item)
     {
-        var text = item.Disabled ? item.DisabledReason ?? item.Tooltip : item.Tooltip;
+        var text = item.Disabled ? (string.IsNullOrWhiteSpace(item.DisabledReason) ? item.Tooltip : item.DisabledReason) : item.Tooltip;
         return string.IsNullOrWhiteSpace(text) ? null : text;
     }
 

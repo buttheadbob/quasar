@@ -14,10 +14,10 @@ internal sealed class QuasarWindowState
     /// <summary>The most items a window will track. A larger count from a server is cut to this.</summary>
     public const int MaxCount = 2_000_000;
 
-    // The largest view that is believed, and the most items drawn at once, so a container with no height of its own
-    // (which reports the size of the whole list) cannot make every row draw.
-    private const double MaxViewport = 8000;
     private const double MaxItemSize = 100_000;
+
+    // The most items drawn at once, so a container with no height of its own (which reports the size of the whole list)
+    // cannot make every row draw.
     private const int MaxDrawn = 500;
 
     // Items drawn beyond each edge of the view. A window that has not been told yet still draws a few extra.
@@ -182,7 +182,10 @@ internal sealed class QuasarWindowState
             // Not past the end of the list: a forged or stale value would otherwise size the spacers by it.
             ScrollOffset = Count > 0 ? Math.Clamp(scrollOffset, 0, OffsetOf(Count)) : Math.Max(0, scrollOffset);
 
-        Viewport = double.IsFinite(viewport) ? Math.Clamp(viewport, 0, MaxViewport) : Viewport;
+        // A view as tall as the list is believed, because nothing lies below it: a container with no height of its own
+        // reports the height of the whole list and then draws the rows it holds and stops there. MaxDrawn keeps a tall view
+        // from drawing more rows at once.
+        Viewport = double.IsFinite(viewport) ? Math.Clamp(viewport, 0, Math.Max(DefaultViewport, OffsetOf(Count))) : Viewport;
         _overscan = overscan;
 
         var first = 0;

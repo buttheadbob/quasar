@@ -11,7 +11,7 @@ using Xunit;
 
 namespace Quasar.Tests;
 
-// SE-968: a purged cluster ID is set up again from scratch, not answered from the deleted cluster's records.
+// A purged cluster ID is set up again from scratch, not answered from the deleted cluster's records.
 [Collection("Cluster storage")]
 public sealed class ClusterPurgeTests : IDisposable
 {

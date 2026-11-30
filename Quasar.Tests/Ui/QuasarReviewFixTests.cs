@@ -9,7 +9,7 @@ using Xunit;
 
 namespace Quasar.Tests.Ui;
 
-/// <summary>Tests for the problems the independent reviews found in the later controls.</summary>
+/// <summary>Tests for the later controls.</summary>
 public sealed class QuasarReviewFixTests
 {
     private sealed record TreeNode(string Id, List<TreeNode> Kids);
@@ -204,6 +204,9 @@ public sealed class QuasarReviewFixTests
         await cut.Find("table").KeyDownAsync(new KeyboardEventArgs { Key = "PageUp", ShiftKey = true });
 
         Assert.NotEmpty(cut.FindAll(".quasar-calendar-day"));
+
+        // Every move was refused, so the view is still the first month, the one the value is in.
+        Assert.Equal(new DateOnly(1, 1, 1).ToString("MMMM yyyy", CultureInfo.CurrentCulture), cut.Find(".quasar-calendar-title").TextContent);
     }
 
     [Fact]
@@ -218,6 +221,9 @@ public sealed class QuasarReviewFixTests
         await cut.Find("table").KeyDownAsync(new KeyboardEventArgs { Key = "PageDown", ShiftKey = true });
 
         Assert.NotEmpty(cut.FindAll(".quasar-calendar-day"));
+
+        // Every move was refused, so the view is still the last month, the one the value is in.
+        Assert.Equal(new DateOnly(9999, 12, 1).ToString("MMMM yyyy", CultureInfo.CurrentCulture), cut.Find(".quasar-calendar-title").TextContent);
     }
 
     [Fact]
@@ -288,7 +294,7 @@ public sealed class QuasarReviewFixTests
             builder.CloseComponent();
         }));
 
-        await cut.FindAll("summary")[1].ClickAsync();
+        await cut.FindAll("summary")[1].TriggerEventAsync("onquasardisclosuretoggle", EventArgs.Empty);
 
         var details = cut.FindAll("details");
         Assert.False(details[0].HasAttribute("open"));

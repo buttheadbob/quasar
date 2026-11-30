@@ -368,7 +368,7 @@ public sealed class ClusterDeploymentTests : IDisposable
         Assert.NotEqual(catalog.GetCluster("demo")!.GetLifecycleId(), handler.Captures[0].Request.CaptureFence);
     }
 
-    // SE-1351: a planned Quasar restart stopped the service during an online capture. The Host request broke
+    // A planned Quasar restart stopped the service during an online capture. The Host request broke
     // (host_timeout), and the release in the finally block moved the Gateway's backup time: the bot ship cleanup
     // removed ships against a backup that was never stored.
     [Fact]
@@ -410,7 +410,7 @@ public sealed class ClusterDeploymentTests : IDisposable
         Assert.Single(gatewayHandler.Calls, c => c.StartsWith("DELETE"));
     }
 
-    // SE-1351: the updater holds the backup lease from just before it stops Quasar until the new release is healthy.
+    // The updater holds the backup lease from just before it stops Quasar until the new release is healthy.
     [Fact]
     public async Task ScheduledBackupWaitsForAPlannedRestart()
     {
@@ -441,7 +441,7 @@ public sealed class ClusterDeploymentTests : IDisposable
         Assert.Single(backups.List("demo"));
     }
 
-    // SE-1405: a starting or stopping cluster made every scheduled backup a failed operation, retried an hour later.
+    // A starting or stopping cluster made every scheduled backup a failed operation, retried an hour later.
     [Fact]
     public async Task ScheduledOnlineBackupWaitsForAServingCluster()
     {
@@ -465,7 +465,7 @@ public sealed class ClusterDeploymentTests : IDisposable
         Assert.Single(backups.List("demo"));
     }
 
-    // SE-1405: the copy was stored, then releasing the Host's archive waited behind an update's capture past
+    // The copy was stored, then releasing the Host's archive waited behind an update's capture past
     // the 30 s deadline, and the stored backup was reported as failed with host_timeout.
     [Fact]
     public async Task StoredOnlineBackupSucceedsWhenAHostKeepsItsCopy()
@@ -485,7 +485,7 @@ public sealed class ClusterDeploymentTests : IDisposable
         Assert.Single(backups.List("demo"));
     }
 
-    // SE-1351: a restart waits for a running backup within a bound, then goes ahead and interrupts it.
+    // A restart waits for a running backup within a bound, then goes ahead and interrupts it.
     [Fact]
     public async Task PlannedRestartWaitsForARunningBackupWithinABound()
     {
@@ -578,7 +578,7 @@ public sealed class ClusterDeploymentTests : IDisposable
             backups.List("demo").Select(b => b.SnapshotId));
     }
 
-    // SE-1349: a stopped cluster gets one scheduled backup per stop; its archives go into the object store,
+    // A stopped cluster gets one scheduled backup per stop; its archives go into the object store,
     // a second backup of the same content adds no object, and the bytes uploaded for a restore are the Host's.
     [Fact]
     public async Task ScheduledBackupsShareTheClusterObjectStoreAndSkipAnUnchangedStop()
@@ -845,14 +845,14 @@ public sealed class ClusterDeploymentTests : IDisposable
         var client = new ClusterHostClient(new HttpClient(handler));
         var deployment = new ClusterDeploymentService(catalog, client, operations);
         await deployment.ActivateAsync("demo", Request(), "initial", "test", default);
-        var update = new ClusterUpdateService(
+        using var update = new ClusterUpdateService(
             catalog,
             deployment,
             new ClusterGatewayClient(new HttpClient(new GatewayHandler())),
             client,
             operations,
             NullLogger<ClusterUpdateService>.Instance,
-            // SE-783: it has no world to back up, so a capture would hold the update back
+            // It has no world to back up, so a capture would hold the update back
             new ClusterBackupService(catalog, client, operations, null!,
                 new WebServiceOptions { BackupDirectory = Path.Combine(root, "never-ran-backups") }, null!, null!)
         );
@@ -870,7 +870,7 @@ public sealed class ClusterDeploymentTests : IDisposable
 
         var cluster = catalog.GetCluster("demo")!;
         Assert.Equal("candidate", cluster.ActiveDeployment!.Revision);
-        // SE-1342: it was stopped before the update, so it stays stopped.
+        // It was stopped before the update, so it stays stopped.
         Assert.Equal(ClusterUpdatePhase.Complete, cluster.Update!.Phase);
         Assert.Null(cluster.Update.LastError);
         Assert.Equal(DedicatedServerGoalState.Off, cluster.GoalState);

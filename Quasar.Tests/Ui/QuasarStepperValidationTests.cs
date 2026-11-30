@@ -256,7 +256,7 @@ public sealed class QuasarStepperValidationTests
         await using var context = new QuasarUiTestContext();
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var checks = 0;
-        var changes = new List<int>();
+        var changes = new QuasarSyncList<int>();
         using var cut = context.Render<QuasarStepper>(p => p
             .Add(x => x.Items, [new QuasarStepItem("One") { Content = SlowStep(gate, () => checks++) }, new QuasarStepItem("Two"), new QuasarStepItem("Three")])
             .Add(x => x.NonLinear, true)
@@ -279,7 +279,7 @@ public sealed class QuasarStepperValidationTests
 
         await Task.WhenAll(first, second).WaitAsync(QuasarTestWait.Gate);
 
-        await cut.WaitForAssertionAsync(() => Assert.Equal([1], changes));
+        await cut.WaitForAssertionAsync(() => Assert.Equal([1], changes.Snapshot()));
         Assert.Equal(1, checks - before);
     }
 
@@ -289,7 +289,7 @@ public sealed class QuasarStepperValidationTests
         await using var context = new QuasarUiTestContext();
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var checks = 0;
-        var changes = new List<int>();
+        var changes = new QuasarSyncList<int>();
         using var cut = context.Render<QuasarStepper>(p => p
             .Add(x => x.Items, [new QuasarStepItem("One") { Content = SlowStep(gate, () => checks++) }, new QuasarStepItem("Two")])
             .Add(x => x.ShowButtons, true)
@@ -312,7 +312,7 @@ public sealed class QuasarStepperValidationTests
 
         await first;
 
-        await cut.WaitForAssertionAsync(() => Assert.Equal([1], changes));
+        await cut.WaitForAssertionAsync(() => Assert.Equal([1], changes.Snapshot()));
         Assert.Equal(1, checks - before);
     }
 
@@ -321,9 +321,10 @@ public sealed class QuasarStepperValidationTests
     {
         await using var context = new QuasarUiTestContext();
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var changes = new List<int>();
         using var cut = context.Render<QuasarStepper>(p => p
-            .Add(x => x.Items, [new QuasarStepItem("One") { Content = SlowStep(gate, () => { }) }, new QuasarStepItem("Two"), new QuasarStepItem("Three")])
+            .Add(x => x.Items, [new QuasarStepItem("One") { Content = SlowStep(gate, () => entered.TrySetResult()) }, new QuasarStepItem("Two"), new QuasarStepItem("Three")])
             .Add(x => x.ShowButtons, true)
             .Add(x => x.ValidateSteps, true)
             .Add(x => x.ActiveIndex, 0)
@@ -332,6 +333,9 @@ public sealed class QuasarStepperValidationTests
         var first = cut.FindAll(".quasar-step-actions button")[1].ClickAsync();
         try
         {
+            // The page moves the step only after the check has started, so the empty list below is the move and not a click
+            // that was dropped before the check.
+            await entered.Task.WaitAsync(QuasarTestWait.Gate);
             cut.Render(p => p.Add(x => x.ActiveIndex, 2));
         }
         finally

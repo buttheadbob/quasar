@@ -4,7 +4,7 @@
 @{
     TrackTrail();
 }
-<nav @attributes="AdditionalAttributes" class="quasar-breadcrumbs @Class" aria-label="@Label">
+<nav @attributes="AdditionalAttributes" class="quasar-breadcrumbs @Class" aria-label="@NavLabel">
     <ol>
         @for (var index = 0; index < Items.Count; index++)
         {
@@ -16,7 +16,7 @@
                         @* The browser keeps the open state of a details element and Blazor never sees it, so a level picked
                            from the open list would leave it open over the next page. A new trail draws a new, closed one. *@
                         <details @key="_trailVersion">
-                            <summary aria-label="@MoreLabel">&hellip;</summary>
+                            <summary aria-label="@MoreButtonLabel">&hellip;</summary>
                             <ol>
                                 @for (var hidden = HiddenFrom; hidden < HiddenTo; hidden++)
                                 {
@@ -60,7 +60,12 @@
     /// <summary>Accessible name of the expander that holds the hidden items.</summary>
     [Parameter] public string MoreLabel { get; set; } = "Show hidden levels";
 
-    private IReadOnlyList<QuasarBreadcrumbItem> Items => Trail ?? [];
+    private IReadOnlyList<QuasarBreadcrumbItem> Items { get; set; } = [];
+
+    // The texts, defaulted so an unchecked resource lookup cannot leave the landmark or the expander unnamed.
+    private string NavLabel => QuasarText.Fill(Label, "Breadcrumb");
+
+    private string MoreButtonLabel => QuasarText.Fill(MoreLabel, "Show hidden levels");
 
     // Counts the trails seen. A parent that draws again with an equal trail (often a new list) keeps the number, so an open
     // expander stays open; a different trail, such as the one after the user picked a level, changes it. Counted while
@@ -74,10 +79,43 @@
     // Reports mistakes in the page's parameters to the host's log, once per mistake; created on the first one.
     private QuasarWarnings Warnings => _warnings ??= new QuasarWarnings(Services, GetType());
 
+    // The trail to draw: the page's, without the null items it may hold (a caller compiled without nullable checks). An
+    // item with no data cannot be drawn, and it must not throw while the tree is built.
+    private void ReadTrail()
+    {
+        var trail = Trail ?? [];
+        var keepsNull = false;
+        for (var index = 0; index < trail.Count && !keepsNull; index++)
+            keepsNull = trail[index] is null;
+
+        if (!keepsNull)
+        {
+            Items = trail;
+            return;
+        }
+
+        Warnings.Once("null", "Quasar QuasarBreadcrumbs: Trail holds a null item. It is not drawn.");
+        var kept = new List<QuasarBreadcrumbItem>(trail.Count);
+        foreach (var item in trail)
+        {
+            if (item is not null)
+                kept.Add(item);
+        }
+
+        Items = kept;
+    }
+
     private void TrackTrail()
     {
+        ReadTrail();
         var items = Items;
-        if (items.Count == _seenTrail.Length && items.SequenceEqual(_seenTrail))
+
+        // Compared by index, so a trail read from the page is not walked through an enumerator on every render.
+        var same = items.Count == _seenTrail.Length;
+        for (var index = 0; same && index < items.Count; index++)
+            same = Equals(items[index], _seenTrail[index]);
+
+        if (same)
             return;
 
         _seenTrail = [.. items];

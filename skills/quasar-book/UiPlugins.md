@@ -44,8 +44,7 @@ the page interactive and shows a keyboard-operable drag handle by default;
 A cancellation token supplied to `Show`/`ShowAsync` is observed for the dialog's
 lifetime: canceling it before the dialog opens returns a canceled result, and
 canceling it while the dialog is open closes it with a canceled result.
-Per-call `Class`/`Style` (trusted CSS from the plugin: do not pass untrusted input,
-because CSS can load external URLs and reposition content in the dashboard shell), the documented
+Per-call `Class`/`Style`, the documented
 `--quasar-dialog-*`, `--quasar-toast-*` and `--quasar-notice-accent` tokens, and
 the public `.quasar-dialog`/`.quasar-toast`/`.quasar-notice` classes cover
 plugin-specific styling. Plugins that do not use the shared hosts keep the
@@ -291,12 +290,12 @@ The QuasarHub installer always writes to `{install}/Plugins`. If you point `Quas
 
 `Docs/QuasarPluginSystem.md` mixes plans with implemented behavior. The current code differs from it in these points:
 
-- Extension points: Quasar renders outlets for `quasar.page.entities`, `quasar.component.entity-actions`, `quasar.entities.viewer-column-header`, `quasar.entities.viewer-column-cell`, `quasar.page.plugins` (bottom of **UI Plugins**) and `quasar.layout.drawer` (once on every page, for a drawer such as the assistant chat). The constants for dashboard panels, entity detail tabs, server detail actions and the analytics page exist but nothing renders them. The finer outlets listed in the plan (toolbar actions, summary chips and so on) do not exist.
+- Extension points: Quasar renders outlets for `quasar.page.entities`, `quasar.component.entity-actions`, `quasar.entities.viewer-column-header`, `quasar.entities.viewer-column-cell` and `quasar.page.plugins` (bottom of **UI Plugins**). The constants for dashboard panels, entity detail tabs, server detail actions and the analytics page exist but nothing renders them. The finer outlets listed in the plan (toolbar actions, summary chips and so on) do not exist.
 - Conflict rules: when several plugins `Replace` the same target, Quasar renders all of them in priority order. There is no single winner and no startup error.
 - Navigation zones: plugins can use `nav.main`, `nav.tools`, `nav.settings` and `nav.admin`. Admin links default to `CanManageSecurity`. `nav.hidden` is never rendered.
 - Trust checks: Quasar does not show a plugin's contributions before enabling it, does not ask for extra approval for plugins that replace pages, and does not show update diffs. It records the installed commit, not a package hash.
 - Last-known-good activation: Quasar does not mark a plugin set as good after a healthy start. The only automatic fallback is the Bootstrap crash-loop safe boot marker, which native service installs don't have.
-- Hub fields `DependencyIds` and `Platforms`, and the package manifest's `dependencies`, are read but not acted on. `CompanionPluginIds` is used: after an update of a plugin that lists one, Quasar shows "UI plugin updated: restart game servers" while a game server still runs the old companion. `QuasarVersion` only gates automatic updates; a manual install does not check it.
+- Hub fields `DependencyIds`, `CompanionPluginIds` and `Platforms`, and the package manifest's `dependencies`, are read but not acted on. `QuasarVersion` only gates automatic updates; a manual install does not check it.
 
 ## Native UI kit for plugins
 
@@ -304,10 +303,11 @@ The dashboard's native controls ship in `Quasar.Ui.Abstractions.dll`, so a brows
 
 For layout, `QuasarGrid` holds `QuasarGridItem` blocks on a 12-column grid (`Xs`, `Sm`, `Md`, `Lg`, `Xl`, `Xxl`, the same breakpoints as MudBlazor's grid). By default the breakpoints follow the grid's own width, so a grid in a narrow plugin pane lays out for the pane; `FollowWindow` (or the host's `AddQuasarUi(..., configureGrid: g => g.FollowWindow = true)`) makes them follow the window. `Spacing` sets the gap in 4 px steps (default 3, 12 px), and `OnSizeChanged` tells page code when the grid moves into another size band, so it can change prompts, columns or layout. See `Docs/QuasarNativeControls.md`.
 
-A UI plugin built against Quasar v1.7.1.25 or an earlier release must be recompiled by its author before it works with this release if it uses either of these, otherwise the page or control that uses them fails to load:
+A UI plugin built against Quasar v1.7.1.25 or an earlier release must be recompiled by its author before it works with this release if it uses any of these, otherwise the page or control that uses them fails to load:
 
 - a field `Validation` rule: `QuasarValidator<T>` now returns `ValueTask<QuasarValidationResult>` instead of `Task<QuasarValidationResult>`;
-- `QuasarProgress` or `QuasarOperationLoader`: they moved from `Quasar.Components.Shared` to `Quasar.Ui.Components` (in `Quasar.Ui.Abstractions.dll`). The old names are gone. In a plugin, change `@using Quasar.Components.Shared` to `@using Quasar.Ui.Components`.
+- `QuasarProgress` or `QuasarOperationLoader`: they moved from `Quasar.Components.Shared` to `Quasar.Ui.Components` (in `Quasar.Ui.Abstractions.dll`). The old names are gone. In a plugin, change `@using Quasar.Components.Shared` to `@using Quasar.Ui.Components`;
+- `QuasarTableState`, which a table's `LoadData` receives: it has two more members, `Filters` and `AlsoSortBy`, after `Descending`. Code that constructs it with the four old values or deconstructs it into four values must be changed. Reading `Page`, `PageSize`, `SortKey` and `Descending` is unchanged.
 
 The changes a plugin author makes are in the "UI migration and MudBlazor compatibility" section of `Docs/QuasarPluginSystem.md`.
 
@@ -424,4 +424,3 @@ The changes a plugin author makes are in the "UI migration and MudBlazor compati
 - `Quasar.Tests/QuasarShutdownTests.cs`
 - `Quasar/Services/Plugins/QuasarCoreOperations.cs`
 - `Docs/BrowserSdkRollout.md`
-- `Quasar.Client/Layout/DashboardDrawer.razor`

@@ -454,7 +454,7 @@ public sealed class ControlPlaneViewerTests : IDisposable
     [Fact]
     public async Task WorldTemplateRowsSurviveRerenders()
     {
-        // QSR-16: rows rebuilt from fresh catalog copies were recreated on every render, popovers included.
+        // Rows rebuilt from fresh catalog copies were recreated on every render, popovers included.
         await using var context = Context(browser: true);
         var worlds = new QuasarWorldTemplateCatalog(NullLogger<QuasarWorldTemplateCatalog>.Instance);
         var source = Path.Combine(_root, "source");

@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Quasar.Tests.Ui;
 
-/// <summary>Regression tests for the problems the code review found in the form pipeline.</summary>
+/// <summary>Regression tests for the form pipeline.</summary>
 public sealed class QuasarFormReviewFixTests
 {
     private sealed class ErrorTextHost : ComponentBase

@@ -13,7 +13,7 @@ export async function checkUiExtrasDeep(page, prefix) {
     const waitShown = async (locator, message) => {
         for (let attempt = 0; attempt < 60 && !(await isShown(locator).catch(() => false)); attempt++)
             await page.waitForTimeout(50);
-        assert.equal(await isShown(locator), true, message);
+        assert.equal(await isShown(locator).catch(() => false), true, message);
     };
     const open = async () => {
         await page.goto(url);

@@ -2,8 +2,8 @@
 @inherits QuasarStyledComponent
 
 @* The extra attributes come first, so the control's own class, style, role, tabindex and aria-describedby, aria-expanded and
-   data-quasar-tip-click win, even when the control leaves one out: they are the control's. *@
-<span @attributes="AttributesWithoutStyle"
+   data-quasar-tip-click win, even when the control leaves one out: they are the control's, whatever letter case the page used. *@
+<span @attributes="OwnAttributes"
       class="@_wrapperClass"
       style="@JoinStyle(TipStyle)"
       aria-describedby="@(HasText ? TextId : null)"
@@ -102,9 +102,38 @@
         ? ";--quasar-tip-delay:" + Math.Clamp(ShowDelay, 0, 5000).ToString(System.Globalization.CultureInfo.InvariantCulture) + "ms"
         : null;
 
-    private string? TipStyle => HasText ? "anchor-name:" + AnchorName + DelayStyle : null;
+    // The names the wrapper draws itself: a page's attribute with one of them in another letter case would be drawn beside the
+    // control's own, and the browser would apply its later value over it.
+    private static readonly string[] OwnedNames =
+        ["class", "aria-describedby", "data-quasar-tip-click", "tabindex", "role", "aria-expanded"];
 
-    private string TextId => $"quasar-tip-{_id}";
+    private IReadOnlyDictionary<string, object>? OwnAttributes =>
+        QuasarAttributes.WithoutNames(AttributesWithoutStyle, OwnedNames);
 
-    private string AnchorName => $"--quasar-tip-{_id}";
+    // Built when what it is made of changes, not on every render.
+    private string? _tipStyle;
+    private (bool, int) _tipStyleFor;
+    private bool _tipStyleBuilt;
+
+    private string? TipStyle
+    {
+        get
+        {
+            var inputs = (HasText, ShowDelay);
+            if (_tipStyleBuilt && _tipStyleFor.Equals(inputs))
+                return _tipStyle;
+
+            _tipStyleFor = inputs;
+            _tipStyleBuilt = true;
+            return _tipStyle = HasText ? "anchor-name:" + AnchorName + DelayStyle : null;
+        }
+    }
+
+    // They depend only on the instance, so they are built once.
+    private string? _textId;
+    private string? _anchorName;
+
+    private string TextId => _textId ??= "quasar-tip-" + _id;
+
+    private string AnchorName => _anchorName ??= "--quasar-tip-" + _id;
 }

@@ -79,7 +79,7 @@ public sealed class ClusterHostEnrollmentTests : IDisposable
         Assert.True(condition());
     }
 
-    // QSR-27: a Quasar service restart with no cluster left stopped the Host, and the next Quasar kept it
+    // A Quasar service restart with no cluster left stopped the Host, and the next Quasar kept it
     // stopped until a Hosts page visit, so a script that only waited for the connection waited forever.
     [LinuxFact]
     public async Task LocalHostStartsAgainAfterQuasarStoppedItWithoutClusters()
@@ -870,7 +870,7 @@ public sealed class ClusterHostEnrollmentTests : IDisposable
             using var process = System.Diagnostics.Process.Start(start)!;
             // Both pipes are drained at the same time: reading one to its end first would block for good once the
             // updater filled the other pipe's buffer and waited for it to empty.
-            await Task.WhenAll(process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
+            await Task.WhenAll(process.StandardOutput.ReadToEndAsync(CancellationToken.None), process.StandardError.ReadToEndAsync(CancellationToken.None));
             await process.WaitForExitAsync();
             return process.ExitCode;
         }

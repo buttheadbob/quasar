@@ -7,7 +7,7 @@ using Xunit;
 namespace Quasar.Tests.Ui;
 
 /// <summary>
-/// Tests added by the round C3 test fixes (agent HXA): a disabled listbox takes no forged key or filter text. Each test
+/// Tests that a disabled listbox takes no forged key or filter text. Each test
 /// first shows with an enabled list that the same forged event does act, so a missing handler cannot pass it.
 /// </summary>
 public sealed class QuasarC3FixHXATests

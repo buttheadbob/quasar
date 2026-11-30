@@ -4,7 +4,7 @@ using Xunit;
 namespace Quasar.Tests.Ui;
 
 /// <summary>
-/// Checks of the test helpers fixed in review round C1 (agent FXT2): the shell checks that read markup and script text, and
+/// Checks of the test helpers: the shell checks that read markup and script text, and
 /// the public API snapshot's lines for a parameter that takes unmatched attributes and for a struct's default value. Each
 /// check feeds the helper a sample with the fault it exists to catch.
 /// </summary>

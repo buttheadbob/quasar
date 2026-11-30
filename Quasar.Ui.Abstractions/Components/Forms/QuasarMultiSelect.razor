@@ -107,6 +107,11 @@
 
     private IReadOnlyList<QuasarOption<T>> _options = [];
 
+    // The options the control compared: the ones it draws from and reads a choice from. A list the page gives is copied when
+    // its options changed, so a render that is not preceded by a parameter set draws the options and the visible positions
+    // that belong together.
+    private IReadOnlyList<QuasarOption<T>> _built = [];
+
     // The positions in _options that are shown: all of them, or the ones that match the filter.
     private readonly List<int> _visible = [];
     private string _filter = string.Empty;
@@ -195,19 +200,11 @@
     {
         get
         {
-            var named = false;
-            if (AdditionalAttributes is { } extra)
-            {
-                foreach (var (key, value) in extra)
-                {
-                    if (string.Equals(key, "aria-label", StringComparison.OrdinalIgnoreCase) && value is string text && !string.IsNullOrWhiteSpace(text))
-                        return text;
+            var label = QuasarAttributes.Text(AdditionalAttributes, "aria-label");
+            if (!string.IsNullOrWhiteSpace(label))
+                return label;
 
-                    named |= string.Equals(key, "aria-labelledby", StringComparison.OrdinalIgnoreCase);
-                }
-            }
-
-            return string.IsNullOrWhiteSpace(Label) && !named ? ListName : null;
+            return string.IsNullOrWhiteSpace(Label) && !QuasarAttributes.Has(AdditionalAttributes, "aria-labelledby") ? ListName : null;
         }
     }
 
@@ -270,10 +267,8 @@
 
     // The trigger text is built when the selection, the options or a text changes, not on every render.
     private string? _summary;
-    private IReadOnlyList<T>? _summarySource;
-    private int _summarySelectionCount = -1;
+    private int _summaryVersion = -1;
     private IReadOnlyList<QuasarOption<T>>? _summaryOptions;
-    private int _summaryOptionCount = -1;
     private int _summaryMax = -1;
     private string? _summaryNone;
     private string? _summaryCountText;
@@ -301,29 +296,25 @@
     private void EnsureSummary()
     {
         var selection = CurrentValue;
-        var count = selection?.Count ?? 0;
+        var version = SelectionVersion(selection);
         if (_summary is not null
-            && ReferenceEquals(selection, _summarySource)
-            && count == _summarySelectionCount
+            && version == _summaryVersion
             && ReferenceEquals(_options, _summaryOptions)
-            && _options.Count == _summaryOptionCount
             && MaxSummaryItems == _summaryMax
             && ReferenceEquals(NoneText, _summaryNone)
             && ReferenceEquals(CountText, _summaryCountText)
             && ReferenceEquals(Placeholder, _summaryPlaceholder))
             return;
 
-        _summarySource = selection;
-        _summarySelectionCount = count;
+        _summaryVersion = version;
         _summaryOptions = _options;
-        _summaryOptionCount = _options.Count;
         _summaryMax = MaxSummaryItems;
         _summaryNone = NoneText;
         _summaryCountText = CountText;
         _summaryPlaceholder = Placeholder;
 
         // A new list for each change, so the one a page's SummaryContent was given is never changed afterwards.
-        _selectedOptions = new List<QuasarOption<T>>(count);
+        _selectedOptions = new List<QuasarOption<T>>(selection?.Count ?? 0);
         foreach (var option in _options)
         {
             if (IsSelected(option.Value))
@@ -345,8 +336,23 @@
     }
 
     /// <inheritdoc />
-    protected override bool ValuesEqual(IReadOnlyList<T> left, IReadOnlyList<T> right) =>
-        (left ?? []).SequenceEqual(right ?? []);
+    protected override bool ValuesEqual(IReadOnlyList<T> left, IReadOnlyList<T> right)
+    {
+        if (ReferenceEquals(left, right))
+            return true;
+
+        var count = left?.Count ?? 0;
+        if (count != (right?.Count ?? 0))
+            return false;
+
+        for (var index = 0; index < count; index++)
+        {
+            if (!EqualityComparer<T>.Default.Equals(left![index], right![index]))
+                return false;
+        }
+
+        return true;
+    }
 
     /// <summary>A required field needs at least one selection.</summary>
     protected override bool IsEmpty(IReadOnlyList<T> value) => value is null || value.Count == 0;
@@ -363,11 +369,18 @@
     {
         base.OnParametersSet();
 
-        // The page may have changed the bound list in place, keeping its identity and its length (list[0] = other), so the
-        // selected set and the summary are built again from the value given now.
-        _selectedSource = null;
-        _summary = null;
-        _options = Items as IReadOnlyList<QuasarOption<T>> ?? new List<QuasarOption<T>>(Items ?? []);
+        IReadOnlyList<QuasarOption<T>> next;
+        if (Items is IReadOnlyList<QuasarOption<T>> list)
+            next = SameOptions(list, _built) ? _built : new List<QuasarOption<T>>(list);
+        else
+        {
+            // A query or another sequence is copied only when it holds other options than the list in use: the handlers and the
+            // summary are keyed on the list and stay valid.
+            next = Items is null ? [] : CopyOf(Items, _built);
+        }
+
+        _options = _built = next;
+
         if (!ReferenceEquals(_options, _togglesFor) || _options.Count != _togglesCount)
         {
             _togglesFor = _options;
@@ -376,6 +389,21 @@
         }
 
         RebuildVisible();
+    }
+
+    // True when the list holds the options the control built from it: a list changed in place is noticed by its content.
+    private static bool SameOptions(IReadOnlyList<QuasarOption<T>> list, IReadOnlyList<QuasarOption<T>> built)
+    {
+        if (list.Count != built.Count)
+            return false;
+
+        for (var index = 0; index < list.Count; index++)
+        {
+            if (!EqualityComparer<QuasarOption<T>>.Default.Equals(list[index], built[index]))
+                return false;
+        }
+
+        return true;
     }
 
     /// <inheritdoc />
@@ -451,24 +479,48 @@
     }
 
     private HashSet<T>? _selectedSet;
-    private IReadOnlyList<T>? _selectedSource;
-    private int _selectedSnapshotCount;
+    private T[] _selectedSnapshot = [];
+    private int _selectionVersion;
+    private int _selectedVersion;
 
-    // One set per list the field holds, built when the list changes.
+    // One set per selection, built when the selection differs from the one the set was made from, not for every option and not
+    // on every parameter set. The selection is compared by content because a list the page changes in place keeps its identity
+    // and its length.
     private bool IsSelected(T value)
     {
         if (CurrentValue is not { Count: > 0 } selected)
             return false;
 
-        // A list that the caller changes in place keeps its identity but not its length.
-        if (!ReferenceEquals(selected, _selectedSource) || selected.Count != _selectedSnapshotCount)
+        var version = SelectionVersion(selected);
+        if (_selectedSet is null || _selectedVersion != version)
         {
-            _selectedSource = selected;
-            _selectedSnapshotCount = selected.Count;
-            _selectedSet = [.. selected];
+            _selectedVersion = version;
+            _selectedSet = [.. _selectedSnapshot];
         }
 
-        return _selectedSet!.Contains(value);
+        return _selectedSet.Contains(value);
+    }
+
+    // The number of the selection's content: the same number while the content is unchanged, a new one when it changed.
+    private int SelectionVersion(IReadOnlyList<T>? selection)
+    {
+        var count = selection?.Count ?? 0;
+        if (count == _selectedSnapshot.Length && (selection is null || SameValues(selection, _selectedSnapshot)))
+            return _selectionVersion;
+
+        _selectedSnapshot = selection is null ? [] : [.. selection];
+        return ++_selectionVersion;
+    }
+
+    private static bool SameValues(IReadOnlyList<T> values, T[] seen)
+    {
+        for (var index = 0; index < seen.Length; index++)
+        {
+            if (!EqualityComparer<T>.Default.Equals(values[index], seen[index]))
+                return false;
+        }
+
+        return true;
     }
 
     // The new list keeps option order whatever order the user ticks things in.
@@ -494,13 +546,14 @@
 
         var on = args.Value is bool ticked && ticked;
         var next = new List<T>();
+        var added = new HashSet<T>();
         foreach (var option in _options)
         {
             var keep = EqualityComparer<T>.Default.Equals(option.Value, changed)
                 ? on
                 : IsSelected(option.Value);
             if (keep)
-                next.Add(option.Value);
+                AddOnce(next, added, option.Value);
         }
 
         AppendUnknownSelections(next);
@@ -514,17 +567,63 @@
         var on = args.Value is bool ticked && ticked;
         var affected = new HashSet<int>(_visible);
         var next = new List<T>();
+        var added = new HashSet<T>();
         for (var index = 0; index < _options.Count; index++)
         {
             var option = _options[index];
             var keep = affected.Contains(index) && !option.Disabled ? on : IsSelected(option.Value);
             if (keep)
-                next.Add(option.Value);
+                AddOnce(next, added, option.Value);
         }
 
         AppendUnknownSelections(next);
         await SetValueAsync(next);
         RefreshAllState();
+    }
+
+    // The options of a sequence, enumerated once. The list already kept is returned when the sequence holds the same options, so a
+    // steady render makes no copy; otherwise a new list is made.
+    private static IReadOnlyList<QuasarOption<T>> CopyOf(IEnumerable<QuasarOption<T>> items, IReadOnlyList<QuasarOption<T>>? kept)
+    {
+        List<QuasarOption<T>>? fresh = null;
+        var at = 0;
+        foreach (var option in items)
+        {
+            if (fresh is null)
+            {
+                if (kept is not null && at < kept.Count && EqualityComparer<QuasarOption<T>>.Default.Equals(kept[at], option))
+                {
+                    at++;
+                    continue;
+                }
+
+                fresh = new List<QuasarOption<T>>(at + 1);
+                for (var before = 0; before < at; before++)
+                    fresh.Add(kept![before]);
+            }
+
+            fresh.Add(option);
+            at++;
+        }
+
+        if (fresh is null)
+            return kept is not null && kept.Count == at ? kept : kept?.Take(at).ToList() ?? [];
+
+        return fresh;
+    }
+
+    // A value is added once even when two options carry it, and the page is told in the log.
+    private void AddOnce(List<T> next, HashSet<T> added, T value)
+    {
+        if (added.Add(value))
+        {
+            next.Add(value);
+            return;
+        }
+
+        Warnings.Once("duplicate-values",
+            $"Quasar {Warnings.Category} '{QuasarWarnings.Clean(FieldId)}': two options have the same Value, so they are one choice. "
+            + "Give every option its own Value.");
     }
 
     // A selected value that is not among the items, for example while they load, stays selected.

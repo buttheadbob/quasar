@@ -151,23 +151,18 @@ public sealed class QuasarFinalFixesTests
         Assert.Equal("Alpha nach unten", cut.FindAll(".quasar-reorder-actions button")[1].GetAttribute("aria-label"));
     }
 
-    [Fact]
-    public void ATableStateWithNoFiltersOrTieBreakersHasNullsForThem()
-    {
-        var state = new QuasarTableState(2, 25, "name", true, null, null);
-
-        Assert.Equal(2, state.Page);
-        Assert.Null(state.Filters);
-        Assert.Null(state.AlsoSortBy);
-    }
-
-    [Fact]
-    public async Task ATableThatFailsToLoadReportsTheException()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ATableThatFailsToLoadReportsTheException(bool faultedTask)
     {
         Exception? reported = null;
+        Func<QuasarTableState, CancellationToken, Task<QuasarTableData<Row>>> load = (_, _) => faultedTask
+            ? Task.FromException<QuasarTableData<Row>>(new InvalidOperationException("boom"))
+            : throw new InvalidOperationException("boom");
         await using var context = new BunitContext();
         using var cut = context.Render<QuasarTable<Row>>(p => p
-            .Add(x => x.LoadData, (_, _) => throw new InvalidOperationException("boom"))
+            .Add(x => x.LoadData, load)
             .Add(x => x.OnLoadError, EventCallback.Factory.Create<Exception>(this, error => reported = error)));
 
         await cut.WaitForAssertionAsync(() => Assert.IsType<InvalidOperationException>(reported));

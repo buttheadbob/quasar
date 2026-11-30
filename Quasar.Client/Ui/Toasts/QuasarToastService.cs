@@ -107,6 +107,7 @@ internal sealed class QuasarToastService(TimeProvider time, QuasarToastHostOptio
                 ? _toasts.Find(candidate =>
                     candidate.Severity == severity
                     && candidate.Options.OnAction is null
+                    && candidate.Options.RequireInteraction == toastSnapshot.RequireInteraction
                     && string.Equals(candidate.Message, message, StringComparison.Ordinal))
                 : null;
             if (repeated is not null)
@@ -124,9 +125,14 @@ internal sealed class QuasarToastService(TimeProvider time, QuasarToastHostOptio
             _toasts.Add(toast);
 
             // Keep the public list bounded even when a burst of callers adds
-            // toasts faster than they can be read.
+            // toasts faster than they can be read. A toast that requires
+            // interaction is spared while another toast can go instead; only a
+            // stack of such toasts loses its oldest.
             while (_toasts.Count > Math.Max(1, options.MaxVisibleToasts))
-                RemoveLocked(_toasts[0].Id);
+            {
+                var index = _toasts.FindIndex(candidate => !candidate.Options.RequireInteraction);
+                RemoveLocked(_toasts[index < 0 ? 0 : index].Id);
+            }
             ScheduleLocked(toast, toastSnapshot.Duration);
         }
 

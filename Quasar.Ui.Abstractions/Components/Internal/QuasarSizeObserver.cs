@@ -69,6 +69,12 @@ internal sealed class QuasarSizeObserver : IAsyncDisposable
             await _js.InvokeVoidAsync(
                 "quasarUi.sizeObserve", CancellationToken.None, element, reference, followWindow, QuasarViewportSizes.Thresholds, reportInitial);
         }
+        catch (JSDisconnectedException)
+        {
+            // The circuit is gone, so no script could answer: nothing is wrong with the script, and no one is left to log to.
+            if (observation == _observation)
+                _observing = false;
+        }
         catch (Exception ex) when (IsScriptUnavailable(ex))
         {
             if (observation == _observation)

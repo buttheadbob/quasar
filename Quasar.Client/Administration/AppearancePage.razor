@@ -17,7 +17,10 @@
 
 @if (_notice is not null)
 {
-    <div class="quasar-notice @(_noticeError ? "quasar-notice-error" : "quasar-notice-success")" role="@(_noticeError ? "alert" : "status")">@_notice</div>
+    <div class="quasar-notice @(_noticeError ? "quasar-notice-error" : "quasar-notice-success")" role="@(_noticeError ? "alert" : "status")">@_notice@if (_loadFailed)
+        {
+            <text> </text><button type="button" class="quasar-button" disabled="@_loading" @onclick="LoadAsync">Retry</button>
+        }</div>
 }
 
 <form @onsubmit="SaveAsync" @onsubmit:preventDefault>
@@ -170,21 +173,33 @@
     private bool _loaded;
     // Loaded after the first render: browser calls belong there, and the form stays disabled until _loaded is set. The
     // save, reset and upload handlers check _loaded as well, so nothing acts on the defaults the page starts with. Any
-    // failure is logged and shown, as in those handlers, instead of escaping to the renderer.
+    // failure is logged and shown with a Retry button, as in those handlers, instead of escaping to the renderer; the
+    // form stays disabled until a load succeeds.
+    private bool _loadFailed, _loading;
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender) return;
+        if (firstRender) await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (_loading || _loaded) return;
+        _loading = true;
         try
         {
             _draft = await Sdk.RequestAsync<BrandingSettings>("appearance.read");
             _editDark = await JS.InvokeAsync<bool>("quasarSdk.darkMode");
             _loaded = true;
+            _loadFailed = false;
+            _notice = null;
         }
         catch (Exception error)
         {
             Logger.LogWarning(error, "Loading the appearance settings failed.");
+            _loadFailed = true;
             Notice(error.Message, true);
         }
+        finally { _loading = false; }
         StateHasChanged();
     }
 

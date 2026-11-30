@@ -24,10 +24,10 @@
                id="@FieldId"
                type="range"
                aria-orientation="@(Vertical ? "vertical" : null)"
-               min="@Number(Min)"
-               max="@Number(Max)"
-               step="@Number(Step)"
-               value="@Number(DisplayValue)"
+               min="@_min.Of(Min)"
+               max="@_max.Of(Max)"
+               step="@_step.Of(Step)"
+               value="@_value.Of(DisplayValue)"
                disabled="@(Disabled || ReadOnly)"
                aria-invalid="@(Errors.Count > 0 ? "true" : null)"
                aria-valuetext="@ValueText"
@@ -39,7 +39,7 @@
                @onblur="OnBlurAsync" />
         @if (ShowValue)
         {
-            <output @key="DisplayValue" class="quasar-slider-value" for="@FieldId">@Number(DisplayValue)@Unit</output>
+            <output @key="ValueKey" class="quasar-slider-value" for="@FieldId">@_value.Of(DisplayValue)@Unit</output>
         }
     </div>
 
@@ -86,9 +86,25 @@
     /// <summary>Draws tick marks, this many intervals along the track. 0, the default, draws none.</summary>
     [Parameter] public int Ticks { get; set; }
 
-    private string? TickStyle => Ticks > 0
-        ? "--quasar-slider-ticks:" + Math.Clamp(Ticks, 1, 100).ToString(CultureInfo.InvariantCulture)
-        : null;
+    private string? _tickStyle;
+    private int _tickStyleFor;
+    private bool _tickStyleBuilt;
+
+    // Built when the number of ticks changes, not on every render.
+    private string? TickStyle
+    {
+        get
+        {
+            if (_tickStyleBuilt && Ticks == _tickStyleFor)
+                return _tickStyle;
+
+            _tickStyleBuilt = true;
+            _tickStyleFor = Ticks;
+            return _tickStyle = Ticks > 0
+                ? "--quasar-slider-ticks:" + Math.Clamp(Ticks, 1, 100).ToString(CultureInfo.InvariantCulture)
+                : null;
+        }
+    }
 
     /// <summary>Shows the current value beside the slider. The browser updates it while dragging.</summary>
     [Parameter] public bool ShowValue { get; set; } = true;
@@ -104,18 +120,98 @@
 
     // An empty callback registers no event, so a slider that is not Immediate
     // sends nothing to the server while it is dragged.
-    private EventCallback<ChangeEventArgs> InputHandler => Immediate
-        ? EventCallback.Factory.Create<ChangeEventArgs>(this, OnInputAsync)
-        : default;
+    // The callback is made once and kept, so an Immediate slider allocates none on each render.
+    private EventCallback<ChangeEventArgs> _inputHandler;
+
+    private EventCallback<ChangeEventArgs> InputHandler
+    {
+        get
+        {
+            if (!Immediate)
+                return default;
+
+            if (!_inputHandler.HasDelegate)
+                _inputHandler = EventCallback.Factory.Create<ChangeEventArgs>(this, OnInputAsync);
+
+            return _inputHandler;
+        }
+    }
 
     // A browser keeps the thumb inside the range, so the text shows the same value.
     private double DisplayValue => Math.Clamp(CurrentValue, Math.Min(Min, Max), Math.Max(Min, Max));
 
     // What a screen reader says for the value: the number and its unit. Without a unit the browser's own number is right, so
     // none is drawn. The page's script keeps it in step with the thumb while it moves.
-    private string? ValueText => string.IsNullOrEmpty(Unit) ? null : Number(DisplayValue) + Unit;
+    private readonly UnitText _valueText = new();
 
-    private static string Number(double value) => (value == 0 ? 0 : value).ToString("R", CultureInfo.InvariantCulture);
+    private string? ValueText => _valueText.Of(DisplayValue, Unit);
+
+    // The number texts are built when their number changes, not on every render.
+    private readonly NumberText _min = new();
+    private readonly NumberText _max = new();
+    private readonly NumberText _step = new();
+    private readonly NumberText _value = new();
+
+    // The key of the output element is the number it shows; the boxed number is kept while it is the same.
+    private object? _valueKey;
+    private double _valueKeyFor = double.NaN;
+    private bool _valueKeyBuilt;
+
+    private object ValueKey
+    {
+        get
+        {
+            var value = DisplayValue;
+            if (_valueKeyBuilt && QuasarNumbers.Same(_valueKeyFor, value))
+                return _valueKey!;
+
+            _valueKeyBuilt = true;
+            _valueKeyFor = value;
+            return _valueKey = value;
+        }
+    }
+
+    internal static string Number(double value) => (value == 0 ? 0 : value).ToString("R", CultureInfo.InvariantCulture);
+
+    // One number text of a slider, made again only when its number changes. A value that is not a number is compared the
+    // same way, so it does not rebuild the text on every render.
+    internal sealed class NumberText
+    {
+        private double _for = double.NaN;
+        private string? _text;
+        private bool _built;
+
+        public string Of(double value)
+        {
+            if (_built && QuasarNumbers.Same(_for, value))
+                return _text!;
+
+            _for = value;
+            _built = true;
+            return _text = Number(value);
+        }
+    }
+
+    // A number and its unit, for what a screen reader says about a thumb; made again only when the number or the unit changes.
+    internal sealed class UnitText
+    {
+        private readonly NumberText _number = new();
+        private double _for = double.NaN;
+        private string? _unit;
+        private string? _text;
+        private bool _built;
+
+        public string? Of(double value, string? unit)
+        {
+            if (_built && QuasarNumbers.Same(_for, value) && ReferenceEquals(unit, _unit))
+                return _text;
+
+            _for = value;
+            _unit = unit;
+            _built = true;
+            return _text = string.IsNullOrEmpty(unit) ? null : _number.Of(value) + unit;
+        }
+    }
 
     private Task OnInputAsync(ChangeEventArgs args)
     {
@@ -132,11 +228,42 @@
         if (double.TryParse(args.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
             && !double.IsNaN(parsed) && !double.IsInfinity(parsed))
         {
-            value = Math.Clamp(parsed, Math.Min(Min, Max), Math.Max(Min, Max));
+            value = OnStepGrid(parsed, Math.Min(Min, Max), Math.Max(Min, Max), Step);
             return true;
         }
 
         value = default;
         return false;
+    }
+
+    // Holds a value from the browser to the range and to the step grid: the nearest stop (the minimum plus a whole number of
+    // steps), or exactly the minimum or the maximum, so a value the control could never have offered is not committed. A step
+    // that is zero, negative or not a finite number leaves the value only clamped: nothing divides by zero and no NaN is
+    // committed. A value that is already a stop is kept as it came, so a decimal step does not move its last bits.
+    internal static double OnStepGrid(double value, double minimum, double maximum, double step)
+    {
+        var clamped = Math.Clamp(value, minimum, maximum);
+        if (!(step > 0) || !double.IsFinite(step))
+            return clamped;
+
+        // The endpoints are values the browser itself offers, so a maximum that is not a stop on the grid stays as it is.
+        if (QuasarNumbers.Same(clamped, minimum) || QuasarNumbers.Same(clamped, maximum))
+            return clamped;
+
+        var stops = (clamped - minimum) / step;
+        var nearest = Math.Round(stops, MidpointRounding.AwayFromZero);
+        if (!double.IsFinite(nearest))
+            return clamped;
+
+        // Already a stop, up to the rounding of the division.
+        if (Math.Abs(stops - nearest) <= 1e-9 * Math.Max(1, Math.Abs(stops)))
+            return clamped;
+
+        var snapped = minimum + nearest * step;
+        if (!double.IsFinite(snapped))
+            return clamped;
+
+        // A step longer than what is left of the range stays on the endpoint instead of leaving the range.
+        return Math.Clamp(snapped, minimum, maximum);
     }
 }

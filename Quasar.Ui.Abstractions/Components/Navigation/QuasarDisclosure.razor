@@ -1,18 +1,21 @@
 @namespace Quasar.Ui.Components
 @implements IDisposable
 
-@* The browser can open or close a details element itself (find in page opens the one that holds the match). The host
-   script compares the element with data-quasar-open and raises quasardisclosureopen or quasardisclosureclose, so the
-   component follows. *@
+@* A click on the summary is handled by the host script, not here, so that text in the summary can be selected by dragging
+   and controls in it keep their own action. The script cancels the browser's toggle for a click on the summary's plain
+   content and raises quasardisclosuretoggle, which toggles the component's state. The browser can also open or close a
+   details element itself (find in page opens the one that holds the match): the script compares the element with
+   data-quasar-open and raises quasardisclosureopen or quasardisclosureclose, so the component follows. The events
+   are raised on the summary, which is not inside any other disclosure's summary, so a disclosure in another one's body does
+   not pass them on to it. *@
 <details @attributes="AdditionalAttributes"
          class="quasar-disclosure @Class"
          open="@_open"
-         data-quasar-open="@(_open ? "true" : "false")"
-         onquasardisclosureopen="@BrowserOpened"
-         onquasardisclosureclose="@BrowserClosed">
+         data-quasar-open="@(_open ? "true" : "false")">
     <summary class="quasar-disclosure-summary"
-             @onclick="ToggleAsync"
-             @onclick:preventDefault="true">
+             onquasardisclosuretoggle="@BrowserToggled"
+             onquasardisclosureopen="@BrowserOpened"
+             onquasardisclosureclose="@BrowserClosed">
         @if (SummaryContent is not null)
         {
             @SummaryContent
@@ -103,17 +106,18 @@
         StateHasChanged();
     }
 
-    private Task ToggleAsync() => SetOpenAsync(!_open);
-
+    private EventCallback? _browserToggled;
     private EventCallback? _browserOpened;
     private EventCallback? _browserClosed;
 
     // Made once, on first use, so a render does not allocate new handlers.
+    private EventCallback BrowserToggled => _browserToggled ??= EventCallback.Factory.Create(this, () => SetOpenAsync(!_open));
+
     private EventCallback BrowserOpened => _browserOpened ??= EventCallback.Factory.Create(this, () => SetOpenAsync(true));
 
     private EventCallback BrowserClosed => _browserClosed ??= EventCallback.Factory.Create(this, () => SetOpenAsync(false));
 
-    // The user's click and the browser's own toggle end here. A state the component already has changes nothing.
+    // The script's toggle request and the browser's own toggle end here. A state the component already has changes nothing.
     private async Task SetOpenAsync(bool open)
     {
         if (_open == open)

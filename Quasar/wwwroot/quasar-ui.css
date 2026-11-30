@@ -198,7 +198,7 @@ body { font-family: "DM Sans", system-ui, sans-serif; }
 .quasar-form-section .quasar-upload-hint { font-size: 10px; }
 /* Native notice: --quasar-notice-accent overrides the severity accent; when it
    is unset, the severity class supplies the accent. Variant sets the surface,
-   and dense tightens spacing. Text mode removes the border and background. */
+   and dense tightens spacing. Text mode removes the box border and background and keeps the left accent bar. */
 .quasar-notice { --quasar-notice-severity: var(--quasar-palette-info); padding: 12px 15px; margin-bottom: 16px; border: 1px solid var(--quasar-palette-lines-default); border-left: 3px solid var(--quasar-notice-accent, var(--quasar-notice-severity)); border-radius: 4px; background: var(--quasar-palette-surface); font-size: 12px; }
 .quasar-notice-info { --quasar-notice-severity: var(--quasar-palette-info); }
 .quasar-notice-error { --quasar-notice-severity: var(--quasar-palette-error); }
@@ -1338,13 +1338,20 @@ label.quasar-input-label {
 
 .quasar-form-errors {
     padding: 10px 12px;
-    border: 1px solid var(--quasar-palette-error);
-    border-left: 3px solid var(--quasar-palette-error);
+    border: 1px solid var(--quasar-palette-lines-default);
+    border-left: 3px solid var(--quasar-palette-lines-default);
     border-radius: 4px;
     background: var(--quasar-palette-surface);
-    color: var(--quasar-palette-error);
+    color: inherit;
     font-size: 11px;
     line-height: 1.5;
+}
+
+/* Only the alert box, which holds an error, is drawn in the error colour; the status box holds warnings, notes and
+   confirmations, whose lines carry their own colour. */
+.quasar-form-errors[role="alert"] {
+    border-color: var(--quasar-palette-error);
+    color: var(--quasar-palette-error);
 }
 
 .quasar-form-errors p, .quasar-form-errors ul { margin: 0; }
@@ -1526,12 +1533,12 @@ label.quasar-input-label {
 .quasar-checkbox { align-items: flex-start; }
 .quasar-checkbox input, .quasar-radio input { margin-top: 2px; }
 
-.quasar-switch { position: relative; padding-left: 44px; min-height: 22px; align-items: center; }
+.quasar-switch { position: relative; padding-inline-start: 44px; min-height: 22px; align-items: center; }
 .quasar-choice.quasar-switch input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 
 .quasar-switch-track {
     position: absolute;
-    left: 0;
+    inset-inline-start: 0;
     top: 50%;
     width: 36px;
     height: 20px;
@@ -1545,7 +1552,7 @@ label.quasar-input-label {
     content: "";
     position: absolute;
     top: 2px;
-    left: 2px;
+    inset-inline-start: 2px;
     width: 16px;
     height: 16px;
     border-radius: 50%;
@@ -1556,6 +1563,7 @@ label.quasar-input-label {
 
 .quasar-switch input:checked + .quasar-switch-track { background: var(--quasar-palette-primary); }
 .quasar-switch input:checked + .quasar-switch-track::after { transform: translateX(16px); }
+.quasar-switch input:checked + .quasar-switch-track:dir(rtl)::after { transform: translateX(-16px); }
 .quasar-switch input:focus-visible + .quasar-switch-track { outline: 2px solid var(--quasar-palette-primary); outline-offset: 2px; }
 .quasar-switch input:disabled + .quasar-switch-track { opacity: .5; }
 .quasar-radio { min-height: 24px; }
@@ -2601,6 +2609,7 @@ label.quasar-multiselect-option:hover { background: var(--quasar-palette-hover-b
 
 /* Data grid additions to the table: toolbar, selection, filters, hidden columns */
 .quasar-table-toolbar { display: flex; justify-content: flex-end; padding: 4px 0; }
+.quasar-table-copystatus { align-self: center; margin-inline-start: 8px; font-size: 12px; color: var(--quasar-palette-text-secondary); }
 .quasar-table-columns-trigger { border-color: var(--quasar-palette-lines-inputs); font-size: 12px; }
 .quasar-table-columns-trigger .quasar-icon { width: 16px; height: 16px; }
 th.quasar-table-select, td.quasar-table-select { width: 36px; text-align: center; }
@@ -2811,12 +2820,6 @@ textarea.quasar-input-autogrow { min-height: 3lh; }
     .quasar-slider input[type="range"], .quasar-range-track > input[type="range"] { forced-color-adjust: auto; }
     .quasar-range-track::before { background: ButtonText; }
     .quasar-notice-icon, .quasar-input-error { forced-color-adjust: auto; }
-    /* A switch is drawn with fills and a shadow only: give the track a border, and show on and off with Highlight and the thumb. */
-    .quasar-switch-track { forced-color-adjust: none; border: 1px solid ButtonText; background: Canvas; }
-    .quasar-switch-track::after { background: ButtonText; box-shadow: none; }
-    .quasar-switch input:checked + .quasar-switch-track { background: Highlight; border-color: Highlight; }
-    .quasar-switch input:checked + .quasar-switch-track::after { background: HighlightText; }
-    .quasar-switch input:focus-visible + .quasar-switch-track { outline-color: Highlight; }
     /* A toggle group's selected option, a selected table row and a completed step were told apart by a fill or a colour only. */
     .quasar-toggle-option { border: 1px solid ButtonText; }
     .quasar-toggle-option.is-selected { forced-color-adjust: none; background: Highlight; border-color: Highlight; color: HighlightText; }
@@ -2913,6 +2916,9 @@ select.quasar-table-filter { width: 100%; box-sizing: border-box; }
     to { background: var(--quasar-palette-surface); }
 }
 [data-quasar-cellnav] [data-quasar-cell-active]:focus-visible { outline: 2px solid var(--quasar-palette-primary); outline-offset: -2px; }
+/* A stacked table gives every body row card padding and a divider. The windowing spacers stand in for the rows above and
+   below the drawn ones, so they keep neither: the table prefix outranks the stacked layout's "tbody tr" selector. */
+.quasar-table tr.quasar-window-spacer { padding: 0; border: 0; }
 .quasar-window-spacer > td, .quasar-window-spacer > th { padding: 0; border: 0; }
 .quasar-table-placeholder td { background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--quasar-palette-text-secondary) 12%, transparent), transparent); background-size: 200% 100%; }
 @media (prefers-reduced-motion: no-preference) { .quasar-table-placeholder td { animation: quasar-placeholder 1.2s linear infinite; } }
@@ -3119,6 +3125,17 @@ label.quasar-choice.quasar-radio input { accent-color: var(--quasar-radio-color,
 .quasar-switch input:checked + .quasar-switch-track { background: var(--quasar-switch-color, var(--quasar-accent, var(--quasar-palette-primary))); }
 .quasar-switch input:focus-visible + .quasar-switch-track { outline: var(--quasar-focus-width, 2px) solid var(--quasar-switch-color, var(--quasar-accent, var(--quasar-palette-primary))); outline-offset: var(--quasar-focus-offset, 2px); }
 
+/* A switch is drawn with fills and a shadow only: give the track a border, and show on and off with Highlight and the thumb.
+   These rules follow the tone rules above, which set the same track background and focus outline with the same specificity;
+   they come after so the system colours win in forced-colours mode. */
+@media (forced-colors: active) {
+    .quasar-switch-track { forced-color-adjust: none; border: 1px solid ButtonText; background: Canvas; }
+    .quasar-switch-track::after { background: ButtonText; box-shadow: none; }
+    .quasar-switch input:checked + .quasar-switch-track { background: Highlight; border-color: Highlight; }
+    .quasar-switch input:checked + .quasar-switch-track::after { background: HighlightText; }
+    .quasar-switch input:focus-visible + .quasar-switch-track { outline-color: Highlight; }
+}
+
 /* Label placement. Logical, and done with order and flex direction, so the markup order (control, then label) never changes. */
 label.quasar-choice.is-full-width { width: 100%; box-sizing: border-box; }
 label.quasar-choice.is-label-start > input { order: 1; }
@@ -3128,7 +3145,7 @@ label.quasar-choice.is-label-top > input { order: 1; }
 
 /* The switch draws its track absolutely: move the track to the end, or give it back to the flow. */
 label.quasar-choice.quasar-switch.is-label-start { padding-inline: 0 var(--quasar-switch-track-space, 44px); }
-label.quasar-choice.quasar-switch.is-label-start > .quasar-switch-track { left: auto; inset-inline-start: auto; inset-inline-end: 0; }
+label.quasar-choice.quasar-switch.is-label-start > .quasar-switch-track { inset-inline-start: auto; inset-inline-end: 0; }
 label.quasar-choice.quasar-switch.is-label-top, label.quasar-choice.quasar-switch.is-label-bottom { padding-inline: 0; }
 label.quasar-choice.quasar-switch.is-label-top > .quasar-switch-track, label.quasar-choice.quasar-switch.is-label-bottom > .quasar-switch-track { position: relative; inset: auto; margin: 0; flex: 0 0 auto; }
 label.quasar-choice.quasar-switch.is-label-top > .quasar-switch-track { order: 1; }

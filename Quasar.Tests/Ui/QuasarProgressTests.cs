@@ -116,7 +116,7 @@ public sealed class QuasarProgressTests
     }
 
     [Fact]
-    public void TheTextIsTheTooltipOnlyWhileItIsNotDrawnBesideTheBar()
+    public void ValueTextIsReadAloudAndNeverATooltipWhileItIsDrawnBesideTheBar()
     {
         using var context = new BunitContext();
         using var cut = context.Render<QuasarProgress>(p => p
@@ -193,7 +193,9 @@ public sealed class QuasarProgressTests
     [InlineData(10, "quasar-progress-tone-success")]
     [InlineData(70, "quasar-progress-tone-success")]
     [InlineData(80, "quasar-progress-tone-warning")]
+    [InlineData(90, "quasar-progress-tone-warning")]
     [InlineData(95, "quasar-progress-tone-error")]
+    [InlineData(100, "quasar-progress-tone-error")]
     public void BandsPickTheToneFromTheValue(double value, string expected)
     {
         using var context = new BunitContext();
@@ -205,14 +207,17 @@ public sealed class QuasarProgressTests
         Assert.Contains(expected, cut.Find("progress").ClassList, StringComparer.Ordinal);
     }
 
-    [Fact]
-    public void BandsGivenOutOfOrderAreSortedAndTheLastBandCoversTheRest()
+    [Theory]
+    [InlineData(30, "quasar-progress-tone-success")]
+    [InlineData(50, "quasar-progress-tone-warning")]
+    [InlineData(150, "quasar-progress-tone-error")]
+    public void BandsGivenOutOfOrderAreSortedAndTheLastBandCoversTheRest(double value, string expected)
     {
         using var context = new BunitContext();
         using var cut = context.Render<QuasarProgress>(p => p
             .Add(x => x.Label, "Disk")
             .Add(x => x.Max, 200)
-            .Add(x => x.Value, 150)
+            .Add(x => x.Value, value)
             .Add(x => x.Bands, new QuasarProgressBand[]
             {
                 new(100, QuasarTone.Error),
@@ -220,8 +225,8 @@ public sealed class QuasarProgressTests
                 new(70, QuasarTone.Warning),
             }));
 
-        // 150 is above every limit, so it takes the tone of the highest band.
-        Assert.Contains("quasar-progress-tone-error", cut.Find("progress").ClassList, StringComparer.Ordinal);
+        // 150 is above every limit, so it takes the tone of the highest band; 50 and 30 show the sort put the low bands first.
+        Assert.Contains(expected, cut.Find("progress").ClassList, StringComparer.Ordinal);
     }
 
     [Fact]

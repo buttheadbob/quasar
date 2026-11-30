@@ -2,7 +2,7 @@ using Xunit;
 
 namespace Quasar.Tests.Ui;
 
-/// <summary>Fixes of the stage-1 review (round dr3) for the test helpers themselves: the reader the text pins use.</summary>
+/// <summary>Tests of the test helpers themselves: the reader the text pins use.</summary>
 public sealed class QuasarS1FixTestsTests
 {
     [Fact]
@@ -67,5 +67,28 @@ public sealed class QuasarS1FixTestsTests
         var text = QuasarSourceText.Stripped("<A>1</A><!-- gone -->\r\n// whole line\r\n.rule { color: red; } /* tail */\r\n");
 
         Assert.Equal("<A>1</A>\n\n.rule { color: red; } \n", text);
+    }
+
+    // A known limit named here so a pin never counts on it: a slash inside url( ... ) is taken for the start of a pattern,
+    // so a // comment after it on the same line is kept as code. The kit's own stylesheet writes its addresses in quotes
+    // (url("data:...")), which the reader copies as a string, so no current pin meets this form.
+    [Fact]
+    public void ACommentAfterAUrlInParenthesesIsKeptAsCode()
+    {
+        var code = QuasarSourceText.Code("background: url(/x); // kept\nconst after = 1;");
+
+        Assert.Contains("// kept", code, StringComparison.Ordinal);
+        Assert.Contains("const after = 1;", code, StringComparison.Ordinal);
+    }
+
+    // The same limit after a colon: // follows code whose previous character is a colon, which the reader takes for a URL,
+    // so the comment is kept as code. No scanned file writes a case label followed by a comment on the same line.
+    [Fact]
+    public void ACommentAfterACaseLabelIsKeptAsCode()
+    {
+        var code = QuasarSourceText.Code("case 'x':// kept\nconst after = 1;");
+
+        Assert.Contains("// kept", code, StringComparison.Ordinal);
+        Assert.Contains("const after = 1;", code, StringComparison.Ordinal);
     }
 }

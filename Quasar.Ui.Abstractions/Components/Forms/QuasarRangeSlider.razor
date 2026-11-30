@@ -20,35 +20,35 @@
     }
 
     <div class="quasar-slider-row">
-        <div class="quasar-range-track @(Ticks > 0 ? "has-ticks" : null)" style="@TrackStyle" role="group" aria-labelledby="@(string.IsNullOrWhiteSpace(Label) ? null : FieldId + "-label")">
-            <input @key="(_lowKey, 0)"
+        <div class="quasar-range-track @(Ticks > 0 ? "has-ticks" : null)" style="@TrackStyle" role="group" aria-labelledby="@(string.IsNullOrWhiteSpace(Label) ? null : LabelId)">
+            <input @key="_lowKeyBox"
                    @attributes="AdditionalAttributes"
                    @ref="_lowInput"
                    id="@FieldId"
                    type="range"
-                   min="@Number(Lowest)"
-                   max="@Number(Highest)"
-                   step="@Number(Step)"
-                   value="@Number(Current.Low)"
+                   min="@_lowest.Of(Lowest)"
+                   max="@_highest.Of(Highest)"
+                   step="@_step.Of(Step)"
+                   value="@_low.Of(Current.Low)"
                    disabled="@(Disabled || ReadOnly)"
                    aria-label="@MinimumLabel"
                    aria-invalid="@(Errors.Count > 0 ? "true" : null)"
-                   aria-valuetext="@ValueText(Current.Low)"
+                   aria-valuetext="@_lowText.Of(Current.Low, Unit)"
                    aria-describedby="@DescribedBy"
                    data-unit="@Unit"
                    @onchange="OnLowChangedAsync"
                    @onblur="OnBlurAsync" />
-            <input @key="(_highKey, 1)"
+            <input @key="_highKeyBox"
                    @ref="_highInput"
                    type="range"
-                   min="@Number(Lowest)"
-                   max="@Number(Highest)"
-                   step="@Number(Step)"
-                   value="@Number(Current.High)"
+                   min="@_lowest.Of(Lowest)"
+                   max="@_highest.Of(Highest)"
+                   step="@_step.Of(Step)"
+                   value="@_high.Of(Current.High)"
                    disabled="@(Disabled || ReadOnly)"
                    aria-label="@MaximumLabel"
                    aria-invalid="@(Errors.Count > 0 ? "true" : null)"
-                   aria-valuetext="@ValueText(Current.High)"
+                   aria-valuetext="@_highText.Of(Current.High, Unit)"
                    aria-describedby="@DescribedBy"
                    data-unit="@Unit"
                    @onchange="OnHighChangedAsync"
@@ -56,7 +56,7 @@
         </div>
         @if (ShowValue)
         {
-            <output class="quasar-slider-value quasar-range-value" for="@FieldId">@Number(Current.Low)@Unit &ndash; @Number(Current.High)@Unit</output>
+            <output class="quasar-slider-value quasar-range-value" for="@FieldId">@_low.Of(Current.Low)@Unit &ndash; @_high.Of(Current.High)@Unit</output>
         }
     </div>
 
@@ -155,9 +155,30 @@
     private int _lowKey;
     private int _highKey;
 
+    // The key of each input is the number of times it was replaced; the boxed key is kept so a render does not box it again.
+    private object _lowKeyBox = (0, 0);
+    private object _highKeyBox = (0, 1);
+
     private double Lowest => Math.Min(Min, Max);
 
     private double Highest => Math.Max(Min, Max);
+
+    // The id depends only on the field id, so it is made when that changes and not on every render.
+    private string? _labelId;
+    private string? _labelIdFor;
+
+    private string LabelId
+    {
+        get
+        {
+            var id = FieldId;
+            if (string.Equals(id, _labelIdFor, StringComparison.Ordinal))
+                return _labelId!;
+
+            _labelIdFor = id;
+            return _labelId = id + "-label";
+        }
+    }
 
     // Both thumbs always sit inside the range, with the lower one at or below the upper one.
     private QuasarRange Current
@@ -170,25 +191,42 @@
         }
     }
 
+    // The number texts and the track style are built when their numbers change, not on every render.
+    private readonly QuasarSlider.NumberText _lowest = new();
+    private readonly QuasarSlider.NumberText _highest = new();
+    private readonly QuasarSlider.NumberText _step = new();
+    private readonly QuasarSlider.NumberText _low = new();
+    private readonly QuasarSlider.NumberText _high = new();
+    private readonly QuasarSlider.UnitText _lowText = new();
+    private readonly QuasarSlider.UnitText _highText = new();
+
+    private string? _trackStyle;
+    private (QuasarRange, int, double, double) _trackStyleFor;
+    private bool _trackStyleBuilt;
+
     private string TrackStyle
     {
         get
         {
-            var span = Highest - Lowest;
-            var low = span <= 0 ? 0 : (Current.Low - Lowest) / span * 100;
-            var high = span <= 0 ? 100 : (Current.High - Lowest) / span * 100;
-            var style = $"--quasar-range-low:{Percent(low)};--quasar-range-high:{Percent(high)}";
-            return Ticks > 0 ? $"{style};--quasar-slider-ticks:{Math.Clamp(Ticks, 1, 100).ToString(CultureInfo.InvariantCulture)}" : style;
+            var range = Current;
+            var lowest = Lowest;
+            var highest = Highest;
+            if (_trackStyleBuilt && _trackStyleFor.Equals((range, Ticks, lowest, highest)))
+                return _trackStyle!;
+
+            _trackStyleBuilt = true;
+            _trackStyleFor = (range, Ticks, lowest, highest);
+            var span = highest - lowest;
+            var low = span <= 0 ? 0 : (range.Low - lowest) / span * 100;
+            var high = span <= 0 ? 100 : (range.High - lowest) / span * 100;
+            var style = "--quasar-range-low:" + Percent(low) + ";--quasar-range-high:" + Percent(high);
+            return _trackStyle = Ticks > 0
+                ? style + ";--quasar-slider-ticks:" + Math.Clamp(Ticks, 1, 100).ToString(CultureInfo.InvariantCulture)
+                : style;
         }
     }
 
     private static string Percent(double value) => value.ToString("0.##", CultureInfo.InvariantCulture) + "%";
-
-    // What a screen reader says for a thumb: the number and its unit. Without a unit the browser's own number is right, so none
-    // is drawn. The page's script keeps it in step with the thumb while it moves.
-    private string? ValueText(double value) => string.IsNullOrEmpty(Unit) ? null : Number(value) + Unit;
-
-    private static string Number(double value) => (value == 0 ? 0 : value).ToString("R", CultureInfo.InvariantCulture);
 
     private Task OnLowChangedAsync(ChangeEventArgs args)
     {
@@ -199,6 +237,7 @@
         if (low > Current.High)
         {
             _lowKey++;
+            _lowKeyBox = (_lowKey, 0);
             _refocusLow = true;
         }
 
@@ -214,6 +253,7 @@
         if (high < Current.Low)
         {
             _highKey++;
+            _highKeyBox = (_highKey, 1);
             _refocusHigh = true;
         }
 
@@ -225,7 +265,7 @@
         if (double.TryParse(args.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
             && !double.IsNaN(parsed) && !double.IsInfinity(parsed))
         {
-            value = Math.Clamp(parsed, Lowest, Highest);
+            value = QuasarSlider.OnStepGrid(parsed, Lowest, Highest, Step);
             return true;
         }
 

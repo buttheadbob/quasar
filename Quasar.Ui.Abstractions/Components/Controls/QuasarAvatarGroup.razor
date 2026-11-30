@@ -1,12 +1,12 @@
 @namespace Quasar.Ui.Components
 @inherits QuasarStyledComponent
 
-@* The extra attributes come first, so the control's own class, role and name win. *@
-<div @attributes="AdditionalAttributes" class="quasar-avatar-group @Class" role="group" aria-label="@Named(Label)">
+@* The extra attributes come first, so the control's own class, role and name win, whatever letter case the page used. *@
+<div @attributes="OwnAttributes" class="quasar-avatar-group @Class" role="group" aria-label="@Named(Label)">
     @ChildContent
     @if (Extra > 0)
     {
-        <span class="quasar-avatar quasar-avatar-more" role="img" aria-label="@((ExtraLabel ?? "{0} more").Replace("{0}", Extra.ToString(System.Globalization.CultureInfo.CurrentCulture), StringComparison.Ordinal))">
+        <span class="quasar-avatar quasar-avatar-more" role="img" aria-label="@MoreName">
             <span aria-hidden="true">+@Extra.ToString(System.Globalization.CultureInfo.CurrentCulture)</span>
         </span>
     }
@@ -24,6 +24,17 @@
 
     /// <summary>Accessible name of the "+N" badge. {0} is replaced by the number.</summary>
     [Parameter] public string ExtraLabel { get; set; } = "{0} more";
+
+    // The names the group draws itself: a page's attribute with one of them in another letter case would be drawn beside the
+    // control's own, and the browser would apply its later value over it.
+    private static readonly string[] OwnedNames = ["class", "role", "aria-label"];
+
+    private IReadOnlyDictionary<string, object>? OwnAttributes => QuasarAttributes.WithoutNames(AdditionalAttributes, OwnedNames);
+
+    // The name of the "+N" badge. A label the page left empty falls back to the default text, so the badge is never an image
+    // with an empty name.
+    private string MoreName => (string.IsNullOrWhiteSpace(ExtraLabel) ? "{0} more" : ExtraLabel)
+        .Replace("{0}", Extra.ToString(System.Globalization.CultureInfo.CurrentCulture), StringComparison.Ordinal);
 
     /// <inheritdoc />
     protected override void OnParametersSet()

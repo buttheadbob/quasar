@@ -19,7 +19,7 @@
          id="@FieldId"
          role="radiogroup"
          aria-labelledby="@(string.IsNullOrWhiteSpace(Label) ? null : LabelId)"
-         aria-label="@(string.IsNullOrWhiteSpace(Label) ? "Options" : null)"
+         aria-label="@GroupName"
          aria-invalid="@(Errors.Count > 0 ? "true" : null)"
          aria-required="@AriaRequired"
          aria-describedby="@DescribedBy"
@@ -33,12 +33,12 @@
             var selected = IsSelected(option);
             <button type="button"
                     role="radio"
-                    class="quasar-toggle-option @(selected ? "is-selected" : null)"
+                    class="@(selected ? SelectedOptionClass : OptionClass)"
                     aria-checked="@(selected ? "true" : "false")"
                     tabindex="@(position == TabStop ? "0" : "-1")"
                     disabled="@(Disabled || ReadOnly || option.Disabled)"
                     @ref="_buttons[position]"
-                    @onclick="() => ChooseValueAsync(option.Value)">@option.Text</button>
+                    @onclick="ChooseHandler(position)">@option.Text</button>
         }
     </div>
 
@@ -46,6 +46,9 @@
 </div>
 
 @code {
+    private const string OptionClass = "quasar-toggle-option";
+    private const string SelectedOptionClass = "quasar-toggle-option is-selected";
+
     private IReadOnlyList<QuasarOption<T>> _options = [];
     private ElementReference[] _buttons = [];
 
@@ -56,7 +59,69 @@
     /// <summary>The choices shown as a row of connected buttons.</summary>
     [Parameter] public IEnumerable<QuasarOption<T>>? Items { get; set; }
 
-    private string LabelId => $"{FieldId}-label";
+    // The id depends only on the field id, so it is made when that changes and not on every render.
+    private string? _labelId;
+    private string? _labelIdFor;
+
+    private string LabelId
+    {
+        get
+        {
+            var id = FieldId;
+            if (string.Equals(id, _labelIdFor, StringComparison.Ordinal))
+                return _labelId!;
+
+            _labelIdFor = id;
+            return _labelId = id + "-label";
+        }
+    }
+
+    // The page's own aria-label names the group when it gives one (any letter case), as QuasarMultiSelect's trigger does; a
+    // page's aria-labelledby names it too, so no second name is drawn then. Otherwise the group is named by the visible Label,
+    // and, when there is none, by the fallback word.
+    private string? GroupName
+    {
+        get
+        {
+            var named = false;
+            if (AdditionalAttributes is { } extra)
+            {
+                foreach (var (key, value) in extra)
+                {
+                    if (string.Equals(key, "aria-label", StringComparison.OrdinalIgnoreCase) && value is string text && !string.IsNullOrWhiteSpace(text))
+                        return text;
+
+                    named |= string.Equals(key, "aria-labelledby", StringComparison.OrdinalIgnoreCase);
+                }
+            }
+
+            return string.IsNullOrWhiteSpace(Label) && !named ? "Options" : null;
+        }
+    }
+
+    // The click handlers are made once for a value at a position, not on every render. The handler holds the value of the
+    // option it was drawn for; a handler is rebuilt only when the value at its position changes.
+    private const int CachedHandlers = 256;
+    private (T Value, EventCallback<MouseEventArgs> Handler)[] _handlers = [];
+
+    private EventCallback<MouseEventArgs> ChooseHandler(int position)
+    {
+        var value = _options[position].Value;
+        if ((uint)position >= CachedHandlers)
+            return EventCallback.Factory.Create<MouseEventArgs>(this, () => ChooseValueAsync(value));
+
+        if (position >= _handlers.Length)
+            Array.Resize(ref _handlers, Math.Min(CachedHandlers, Math.Max(position + 1, Math.Max(8, _handlers.Length * 2))));
+
+        var entry = _handlers[position];
+        if (!entry.Handler.HasDelegate || !EqualityComparer<T>.Default.Equals(entry.Value, value))
+        {
+            entry = (value, EventCallback.Factory.Create<MouseEventArgs>(this, () => ChooseValueAsync(value)));
+            _handlers[position] = entry;
+        }
+
+        return entry.Handler;
+    }
 
     private bool IsSelected(QuasarOption<T> option) =>
         EqualityComparer<T>.Default.Equals(option.Value, CurrentValue);
@@ -87,12 +152,74 @@
     protected override void OnParametersSet()
     {
         base.OnParametersSet();
-        _options = Items as IReadOnlyList<QuasarOption<T>> ?? Items?.ToList() ?? [];
+        TakeOptions();
 
         // Resized, not replaced: Blazor captures a button's reference only when the button is first drawn, so a button kept
         // through a change in the number of options would otherwise hold an empty reference and could not take focus.
         if (_buttons.Length != _options.Count)
             Array.Resize(ref _buttons, _options.Count);
+    }
+
+    // The options as a list the field keeps: a list the page gave is copied when its options changed, so a render that is not
+    // preceded by a parameter set draws the options and the button references that belong together. Any other sequence is
+    // copied, and the copy is kept for as long as the sequence holds the same options.
+    private IReadOnlyList<QuasarOption<T>> _built = [];
+
+    private void TakeOptions()
+    {
+        IReadOnlyList<QuasarOption<T>> next;
+        if (Items is IReadOnlyList<QuasarOption<T>> list)
+            next = SameOptions(list, _built) ? _built : new List<QuasarOption<T>>(list);
+        else
+            next = Items is null ? [] : CopyOf(Items, _built);
+
+        _options = _built = next;
+    }
+
+    // True when the list holds the options the field built from it: a list changed in place is noticed by its content.
+    private static bool SameOptions(IReadOnlyList<QuasarOption<T>> list, IReadOnlyList<QuasarOption<T>> built)
+    {
+        if (list.Count != built.Count)
+            return false;
+
+        for (var index = 0; index < list.Count; index++)
+        {
+            if (!EqualityComparer<QuasarOption<T>>.Default.Equals(list[index], built[index]))
+                return false;
+        }
+
+        return true;
+    }
+
+    // The options of a sequence, enumerated once. The list already kept is returned when the sequence holds the same options, so a
+    // steady render makes no copy; otherwise a new list is made.
+    private static IReadOnlyList<QuasarOption<T>> CopyOf(IEnumerable<QuasarOption<T>> items, IReadOnlyList<QuasarOption<T>>? kept)
+    {
+        List<QuasarOption<T>>? fresh = null;
+        var at = 0;
+        foreach (var option in items)
+        {
+            if (fresh is null)
+            {
+                if (kept is not null && at < kept.Count && EqualityComparer<QuasarOption<T>>.Default.Equals(kept[at], option))
+                {
+                    at++;
+                    continue;
+                }
+
+                fresh = new List<QuasarOption<T>>(at + 1);
+                for (var before = 0; before < at; before++)
+                    fresh.Add(kept![before]);
+            }
+
+            fresh.Add(option);
+            at++;
+        }
+
+        if (fresh is null)
+            return kept is not null && kept.Count == at ? kept : kept?.Take(at).ToList() ?? [];
+
+        return fresh;
     }
 
     // The options can change between the click and this call, so the click is matched by value.

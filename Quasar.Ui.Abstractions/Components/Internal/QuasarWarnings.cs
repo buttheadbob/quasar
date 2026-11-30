@@ -435,18 +435,19 @@ internal sealed class QuasarWarnings
     }
 
     // Resolved once, on the first line written. The null factory counts as none, so a test or host without logging still sees
-    // the trace.
+    // the trace. The logger is published through a volatile write, so the timer thread that writes a summary sees the
+    // logger itself, not only the flag that says it is there.
     private ILogger? Logger
     {
         get
         {
-            if (_resolved)
+            if (Volatile.Read(ref _resolved))
                 return _logger;
 
             if (_services?.GetService(typeof(ILoggerFactory)) is ILoggerFactory factory and not NullLoggerFactory)
                 _logger = factory.CreateLogger(_category);
 
-            _resolved = true;
+            Volatile.Write(ref _resolved, true);
             return _logger;
         }
     }

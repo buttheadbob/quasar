@@ -5,7 +5,7 @@ using Rotation = Host::Quasar.Hosting.OutputLogRotation;
 
 namespace Quasar.Tests;
 
-// SE-1184: the local Host's host.log (Host, Gateway and node output) was rotated only when Quasar launched the
+// The local Host's host.log (Host, Gateway and node output) was rotated only when Quasar launched the
 // Host, and grew without a limit while it ran. The writers append through an inherited ">>" redirect.
 public sealed class HostOutputLogRotationTests : IDisposable
 {

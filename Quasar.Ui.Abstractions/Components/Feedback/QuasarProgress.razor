@@ -5,23 +5,23 @@
 @if (_showText)
 {
     <span class="quasar-progress-wrap @Class">
-        <progress @attributes="AdditionalAttributes"
+        <progress @attributes="OwnAttributes"
                   class="@_progressClass"
                   max="@_max"
                   value="@_value"
                   aria-label="@Named(Label)"
-                  aria-valuetext="@ValueText"></progress>
+                  aria-valuetext="@Named(ValueText)"></progress>
         <span class="quasar-progress-text" aria-hidden="true">@ValueText</span>
     </span>
 }
 else
 {
-    <progress @attributes="AdditionalAttributes"
+    <progress @attributes="OwnAttributes"
               class="@_progressClass"
               max="@_max"
               value="@_value"
               aria-label="@Named(Label)"
-              aria-valuetext="@ValueText"></progress>
+              aria-valuetext="@Named(ValueText)"></progress>
 }
 
 @code {
@@ -33,6 +33,12 @@ else
     private bool _showText;
     private QuasarProgressBand[] _bands = [];
     private QuasarProgressBand[] _bandsRaw = [];
+
+    // The names the bar draws itself: a page's attribute with one of them in another letter case would be drawn beside the
+    // control's own, and the browser would apply its later value over it.
+    private static readonly string[] OwnedNames = ["class", "max", "value", "aria-label", "aria-valuetext"];
+
+    private IReadOnlyDictionary<string, object>? OwnAttributes => QuasarAttributes.WithoutNames(AdditionalAttributes, OwnedNames);
 
     /// <summary>Accessible name of the bar.</summary>
     [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;

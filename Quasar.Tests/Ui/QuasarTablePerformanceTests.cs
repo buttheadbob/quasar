@@ -144,15 +144,16 @@ public sealed class QuasarTablePerformanceTests(ITestOutputHelper output)
 
     // The measurement renders 200 x 8 tables many times and asserts no timing, so it runs only on request: set QUASAR_PERF
     // (or QUASAR_PERF_OUT, which also names a file for the numbers). The suite's default run skips it and says so.
+    [AttributeUsage(AttributeTargets.Method)]
     private sealed class PerformanceFactAttribute : FactAttribute
     {
-        public PerformanceFactAttribute()
+        public override string? Skip
         {
-            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("QUASAR_PERF"))
-                && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("QUASAR_PERF_OUT")))
-            {
-                Skip = "A measurement, not a check: set QUASAR_PERF (or QUASAR_PERF_OUT) to run it.";
-            }
+            get => string.IsNullOrEmpty(Environment.GetEnvironmentVariable("QUASAR_PERF"))
+                && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("QUASAR_PERF_OUT"))
+                    ? "A measurement, not a check: set QUASAR_PERF (or QUASAR_PERF_OUT) to run it."
+                    : base.Skip;
+            set => base.Skip = value;
         }
     }
 

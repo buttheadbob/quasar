@@ -23,7 +23,7 @@ using Xunit;
 
 namespace Quasar.Tests.Ui;
 
-// Fixes from review round C1 in the host's native UI code: toasts, the testing doubles, the appearance page and the
+// Tests of the host's native UI code: toasts, the testing doubles, the appearance page and the
 // cluster page's poll timer.
 public sealed class QuasarC1FixHostTests
 {
@@ -184,7 +184,7 @@ public sealed class QuasarC1FixHostDialog : Microsoft.AspNetCore.Components.Comp
 public sealed class QuasarC1FixHostAppearanceTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "quasar-c1-host-" + Guid.NewGuid().ToString("N"));
-    private readonly FieldInfo _cache = typeof(MagnetarPaths).GetField("_cachedQuasarDirectory", BindingFlags.NonPublic | BindingFlags.Static)!;
+    private readonly FieldInfo _cache = TestMembers.Field(typeof(MagnetarPaths), "_cachedQuasarDirectory", BindingFlags.NonPublic | BindingFlags.Static);
     private readonly object? _previousRoot;
     private readonly List<IDisposable> _handlers = [];
 
@@ -293,7 +293,12 @@ public sealed class QuasarC1FixHostAppearanceTests : IDisposable
         await page.Find("form").SubmitAsync();
         await page.FindAll("button").Single(button => button.TextContent.Contains("Reset to Quasar default", StringComparison.Ordinal)).ClickAsync();
         Assert.Equal(0, Volatile.Read(ref saves));
+        Assert.False(File.Exists(MagnetarPaths.GetQuasarBrandingPath()));
         Assert.Contains("Theme mode unavailable.", page.Find("[role=alert]").TextContent, StringComparison.Ordinal);
+
+        // The control: a real save in this test raises Changed, so the zero counted above is not vacuous.
+        await branding.SaveAsync(branding.GetSettings());
+        Assert.Equal(1, Volatile.Read(ref saves));
     }
 
     public void Dispose()

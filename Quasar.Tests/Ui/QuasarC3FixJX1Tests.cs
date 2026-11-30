@@ -3,7 +3,7 @@ using Xunit;
 namespace Quasar.Tests.Ui;
 
 /// <summary>
-/// Fix JX1 after the complete run C3: resizing a column under a group heading. The behaviour is proved in a real browser
+/// Tests for resizing a column under a group heading. The behaviour is proved in a real browser
 /// (the plugin-check run, ui-extras-deep-check.mjs); these tests pin the script and stylesheet rules it depends on.
 /// </summary>
 public sealed class QuasarC3FixJX1Tests

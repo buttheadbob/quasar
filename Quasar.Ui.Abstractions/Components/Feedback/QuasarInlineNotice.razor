@@ -26,7 +26,7 @@
         }
         @if (OnClose.HasDelegate)
         {
-            <button type="button" class="quasar-icon-button quasar-notice-close" aria-label="@CloseLabel" @onclick="GuardedClose">
+            <button type="button" class="quasar-icon-button quasar-notice-close" aria-label="@Named(CloseLabel)" @onclick="GuardedClose">
                 <QuasarIcon Icon="@QuasarIcons.Close" />
             </button>
         }
@@ -165,8 +165,11 @@
         }
     }
 
-    // The extras without the names the notice owns. Built when the attributes change, not on every render: Blazor passes a new
-    // dictionary on every parameter set, so they are compared by content.
+    // The extras without the names the notice owns, in any letter case. Built when the attributes change, not on every render:
+    // Blazor passes a new dictionary on every parameter set, so they are compared by content. aria-label is not one of them:
+    // the notice draws no name, so a name given through the extras names the group.
+    private static readonly string[] OwnedNames = ["class", "style", "role", "aria-atomic"];
+
     private IReadOnlyDictionary<string, object>? _mergedFor;
     private IReadOnlyDictionary<string, object>? _merged;
 
@@ -182,15 +185,8 @@
             if (attributes is null || attributes.Count == 0)
                 return _merged = null;
 
-            var merged = new Dictionary<string, object>(StringComparer.Ordinal);
-            foreach (var pair in attributes)
-            {
-                if (pair.Key is "class" or "style" or "role" or "aria-atomic")
-                    continue;
-                merged[pair.Key] = pair.Value;
-            }
-
-            return _merged = merged.Count == 0 ? null : merged;
+            var merged = QuasarAttributes.WithoutNames(attributes, OwnedNames);
+            return _merged = merged is { Count: > 0 } ? merged : null;
         }
     }
 

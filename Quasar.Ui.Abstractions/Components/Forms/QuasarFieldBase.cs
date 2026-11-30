@@ -292,11 +292,41 @@ public abstract class QuasarFieldBase<T> : QuasarStyledComponent, IQuasarField, 
     /// <summary>The id used for the input element.</summary>
     protected string FieldId => string.IsNullOrWhiteSpace(Id) ? _generatedId : Id;
 
+    // The ids and the description are made when the field id, the hint or the messages change, not on every render.
+    private string? _hintId;
+    private string? _messagesId;
+    private string? _idsFor;
+
     /// <summary>Element id of the hint.</summary>
-    protected string HintId => $"{FieldId}-hint";
+    protected string HintId
+    {
+        get
+        {
+            EnsureIds();
+            return _hintId!;
+        }
+    }
 
     /// <summary>Element id of the message container.</summary>
-    protected string MessagesId => $"{FieldId}-messages";
+    protected string MessagesId
+    {
+        get
+        {
+            EnsureIds();
+            return _messagesId!;
+        }
+    }
+
+    private void EnsureIds()
+    {
+        var id = FieldId;
+        if (string.Equals(id, _idsFor, StringComparison.Ordinal))
+            return;
+
+        _idsFor = id;
+        _hintId = id + "-hint";
+        _messagesId = id + "-messages";
+    }
 
     /// <summary>
     /// <c language="text">"true"</c> when the field is <see cref="Required"/>, otherwise <see langword="null"/>. A control puts it
@@ -312,16 +342,29 @@ public abstract class QuasarFieldBase<T> : QuasarStyledComponent, IQuasarField, 
         get
         {
             var hint = string.IsNullOrWhiteSpace(Hint) ? null : HintId;
-            var messages = Messages.Count == 0 ? null : MessagesId;
-            return (hint, messages) switch
+            var hasMessages = Messages.Count != 0;
+
+            // Worked out again only when its parts change, not on every render.
+            if (_describedBuilt && string.Equals(hint, _describedHint, StringComparison.Ordinal) && hasMessages == _describedMessages)
+                return _described;
+
+            _describedBuilt = true;
+            _describedHint = hint;
+            _describedMessages = hasMessages;
+            return _described = (hint, hasMessages) switch
             {
-                (null, null) => null,
-                (not null, null) => hint,
-                (null, not null) => messages,
-                _ => $"{hint} {messages}",
+                (null, false) => null,
+                (not null, false) => hint,
+                (null, true) => MessagesId,
+                _ => hint + " " + MessagesId,
             };
         }
     }
+
+    private string? _described;
+    private string? _describedHint;
+    private bool _describedMessages;
+    private bool _describedBuilt;
 
     /// <summary>Class list applied to the field wrapper.</summary>
     protected string FieldClass
@@ -363,8 +406,23 @@ public abstract class QuasarFieldBase<T> : QuasarStyledComponent, IQuasarField, 
         }
     }
 
+    // True once the field has joined its form.
+    private bool _registered;
+
+    // A field joins its form on the first parameter set as well as in OnInitialized, so a derived field that overrides
+    // OnInitialized without calling base still counts in the form's validity, dirty tracking and summary. The second call
+    // does nothing.
+    private void RegisterField()
+    {
+        if (_registered)
+            return;
+
+        _registered = true;
+        Form?.RegisterField(this);
+    }
+
     /// <inheritdoc />
-    protected override void OnInitialized() => Form?.RegisterField(this);
+    protected override void OnInitialized() => RegisterField();
 
     // True for a control whose element has no name of its own when Label is empty. A control that supplies a fallback name
     // (a radio group's "Options", a rating's "Rating") or names its inner elements itself returns false.
@@ -404,6 +462,7 @@ public abstract class QuasarFieldBase<T> : QuasarStyledComponent, IQuasarField, 
     /// <inheritdoc />
     protected override void OnParametersSet()
     {
+        RegisterField();
         CheckAccessibleName();
 
         // The page's error text, the disabled state and the edit context all feed the messages the field shows.

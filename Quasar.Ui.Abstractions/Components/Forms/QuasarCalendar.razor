@@ -5,13 +5,13 @@
 @inject IJSRuntime Js
 @inject IServiceProvider Services
 
-<div @attributes="AdditionalAttributes" class="quasar-calendar @(ShowWeekNumbers ? "has-week-numbers" : null) @Class" role="group" aria-label="@Label">
+<div @attributes="OwnAttributes" class="quasar-calendar @(ShowWeekNumbers ? "has-week-numbers" : null) @Class" role="group" aria-label="@Named(Label)">
     <div class="quasar-calendar-head">
-        <button type="button" class="quasar-icon-button" aria-label="@PreviousMonthLabel" @onclick="() => MoveMonthAsync(-1)">
+        <button type="button" class="quasar-icon-button" aria-label="@Named(PreviousMonthLabel)" @onclick="() => MoveMonthAsync(-1)">
             <QuasarIcon Icon="@QuasarIcons.ChevronLeft" />
         </button>
         <span class="quasar-calendar-title" aria-live="polite">@Title</span>
-        <button type="button" class="quasar-icon-button" aria-label="@NextMonthLabel" @onclick="() => MoveMonthAsync(1)">
+        <button type="button" class="quasar-icon-button" aria-label="@Named(NextMonthLabel)" @onclick="() => MoveMonthAsync(1)">
             <QuasarIcon Icon="@QuasarIcons.ChevronRight" />
         </button>
     </div>
@@ -53,15 +53,17 @@
                         {
                             var disabled = IsDisabledShown(day);
                             var selected = Value == day;
+                            var isToday = day == today;
+                            var cell = grid.Cells[day];
                             <td role="gridcell" aria-selected="@(selected ? "true" : "false")">
                                 <button type="button"
-                                        id="@DayId(day)"
-                                        class="quasar-calendar-day @(selected ? "is-selected" : null) @(disabled ? "is-disabled" : null) @(day == today ? "is-today" : null)"
+                                        id="@cell.Id"
+                                        class="@DayClass(selected, disabled, isToday)"
                                         tabindex="@(day == _focus ? "0" : "-1")"
-                                        aria-label="@day.ToString("D", DisplayCulture)"
+                                        aria-label="@cell.Label"
                                         aria-disabled="@(disabled ? "true" : null)"
-                                        aria-current="@(day == today ? "date" : null)"
-                                        @onclick="() => PickAsync(day)">@day.Day.ToString(Culture)</button>
+                                        aria-current="@(isToday ? "date" : null)"
+                                        @onclick="cell.Click">@cell.Text</button>
                             </td>
                         }
                     }
@@ -96,7 +98,7 @@
     /// Says which dates cannot be picked, for example weekends or days that are fully booked. They
     /// are shown dimmed and are still reachable with the keyboard, so a screen reader can say they
     /// are unavailable. It is asked once for each day of the month shown, when the month is drawn and again when the page sets
-    /// the calendar's parameters, not on every draw, and once more when a day is picked, so it should depend only on the date.
+    /// the calendar's parameters, not on every draw, and once more when a day is picked, so it should depend only on the date. A rule that throws is logged and the day counts as not available.
     /// </summary>
     [Parameter] public Func<DateOnly, bool>? DisabledDate { get; set; }
 
@@ -139,6 +141,16 @@
     public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
 
     private static CultureInfo Culture => CultureInfo.CurrentCulture;
+
+    // The names the calendar draws itself: a page's attribute with one of them in another letter case would be drawn beside
+    // the control's own, and the browser would apply its later value over it.
+    private static readonly string[] OwnedNames = ["class", "role", "aria-label"];
+
+    private IReadOnlyDictionary<string, object>? OwnAttributes => QuasarAttributes.WithoutNames(AdditionalAttributes, OwnedNames);
+
+    // A name that is empty or blank is left out, so the calendar never draws aria-label="" (a resource lookup that found
+    // nothing) and the element has no name instead of an empty one.
+    private static string? Named(string? name) => string.IsNullOrWhiteSpace(name) ? null : name;
 
     private TimeProvider? _clock;
 
@@ -193,6 +205,26 @@
 
     private string Title => _month.ToString("MMMM yyyy", DisplayCulture);
 
+    // One class string for each combination of the three states, so drawing a day builds none.
+    private static readonly string[] DayClasses = BuildDayClasses();
+
+    private static string[] BuildDayClasses()
+    {
+        var classes = new string[8];
+        for (var bits = 0; bits < classes.Length; bits++)
+        {
+            classes[bits] = "quasar-calendar-day"
+                + ((bits & 1) != 0 ? " is-selected" : string.Empty)
+                + ((bits & 2) != 0 ? " is-disabled" : string.Empty)
+                + ((bits & 4) != 0 ? " is-today" : string.Empty);
+        }
+
+        return classes;
+    }
+
+    private static string DayClass(bool selected, bool disabled, bool today) =>
+        DayClasses[(selected ? 1 : 0) | (disabled ? 2 : 0) | (today ? 4 : 0)];
+
     private string DayId(DateOnly day) => $"quasar-cal-{_id}-{day.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}";
 
     /// <inheritdoc />
@@ -235,7 +267,28 @@
     }
 
     private bool IsDisabled(DateOnly day) =>
-        (Min is { } min && day < min) || (Max is { } max && day > max) || (DisabledDate?.Invoke(day) ?? false);
+        (Min is { } min && day < min) || (Max is { } max && day > max) || AskDisabledDate(day);
+
+    // The page's rule must not end the connection: a rule that throws is logged once and the day counts as not available.
+    private bool AskDisabledDate(DateOnly day)
+    {
+        if (DisabledDate is not { } rule)
+            return false;
+
+        try
+        {
+            return rule(day);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Warnings.Error("disabled-date", $"Quasar {Warnings.Category}: the DisabledDate rule threw, so the day is treated as not available.", ex);
+            return true;
+        }
+    }
+
+    private QuasarWarnings? _warnings;
+
+    private QuasarWarnings Warnings => _warnings ??= new QuasarWarnings(Services, GetType());
 
     // What DisabledDate said for the days of the shown month, kept until the page sets parameters again or the month changes,
     // so a draw (a key press that moves the focus, a click on a day) does not ask for every day again.
@@ -246,11 +299,11 @@
         if ((Min is { } min && day < min) || (Max is { } max && day > max))
             return true;
 
-        if (DisabledDate is not { } rule)
+        if (DisabledDate is null)
             return false;
 
         if (!_disabledAnswers.TryGetValue(day, out var answer))
-            _disabledAnswers[day] = answer = rule(day);
+            _disabledAnswers[day] = answer = AskDisabledDate(day);
 
         return answer;
     }
@@ -264,8 +317,12 @@
         bool WithNumbers,
         string WeekLabelFormat,
         List<DateOnly?[]> Rows,
+        Dictionary<DateOnly, DayCell> Cells,
         int[] Numbers,
         string[] Labels);
+
+    // What a day button shows, built with the month: its id, its spoken date, its number and its click handler.
+    private sealed record DayCell(string Id, string Label, string Text, EventCallback Click);
 
     private MonthGrid? _grid;
 
@@ -278,7 +335,7 @@
             && grid.Start == start
             && ReferenceEquals(grid.GridCulture, culture)
             && grid.WithNumbers == ShowWeekNumbers
-            && ReferenceEquals(grid.WeekLabelFormat, WeekLabel))
+            && string.Equals(grid.WeekLabelFormat, WeekLabel, StringComparison.Ordinal))
         {
             return grid;
         }
@@ -294,7 +351,24 @@
             labels[row] = FormatWeek(WeekLabel, numbers[row]);
         }
 
-        return _grid = new MonthGrid(_month, start, culture, ShowWeekNumbers, WeekLabel, weeks, numbers, labels);
+        var display = DisplayCulture;
+        var cells = new Dictionary<DateOnly, DayCell>();
+        foreach (var week in weeks)
+        {
+            foreach (var date in week)
+            {
+                if (date is not { } day)
+                    continue;
+
+                cells[day] = new DayCell(
+                    DayId(day),
+                    day.ToString("D", display),
+                    day.Day.ToString(culture),
+                    EventCallback.Factory.Create(this, () => PickAsync(day)));
+            }
+        }
+
+        return _grid = new MonthGrid(_month, start, culture, ShowWeekNumbers, WeekLabel, weeks, cells, numbers, labels);
     }
 
     // The number of the week a row of the grid shows. A week is numbered by one day of it, the one the rule decides by: a

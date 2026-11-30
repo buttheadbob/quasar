@@ -77,12 +77,12 @@
     [Parameter] public TValue? Max { get; set; }
 
     /// <summary>
-    /// Time fields only: the step in seconds. A step under 60 shows and keeps
+    /// Time fields only: the step in seconds. A step that is not a multiple of 60 shows and keeps
     /// seconds; the default shows hours and minutes. Values of zero or less are ignored.
     /// </summary>
     [Parameter] public int? StepSeconds { get; set; }
 
-    private bool ShowSeconds => IsTime && StepSeconds is > 0 and < 60;
+    private bool ShowSeconds => IsTime && StepSeconds is { } step && step > 0 && step % 60 != 0;
 
     private string InputTypeName => IsDate ? "date" : "time";
 
@@ -109,9 +109,9 @@
                 placeholder="@Placeholder"
                 disabled="@Disabled"
                 readonly="@ReadOnly"
-                min="@Format(Min)"
-                max="@Format(Max)"
-                step="@(IsTime && StepSeconds is > 0 ? StepSeconds?.ToString(CultureInfo.InvariantCulture) : null)"
+                min="@MinText"
+                max="@MaxText"
+                step="@StepText"
                 aria-invalid="@(Errors.Count > 0 || _outerInvalid ? "true" : null)"
                 aria-describedby="@DescribedBy"
                 value="@DrawnText"
@@ -119,7 +119,7 @@
                 @onblur="OnFocusLostAsync" />;
 
     // Once the held clear is committed (on blur or by a validation) the field draws its value again.
-    private string? DrawnText => _clearHeld && HasPendingEdit ? _heldText : Format(CurrentValue);
+    private string? DrawnText => _clearHeld && HasPendingEdit ? _heldText : ValueText;
 
     /// <inheritdoc />
     protected override Task ClearAsync()
@@ -272,6 +272,80 @@
             TimeOnly time => time.ToString(ShowSeconds ? "HH:mm:ss" : "HH:mm", CultureInfo.InvariantCulture),
             _ => null,
         };
+    }
+
+    // The min, max and value texts are built when the value or the shown precision changes, not on every render.
+    private TValue? _minFor;
+    private bool _minSeconds;
+    private string? _minText;
+    private TValue? _maxFor;
+    private bool _maxSeconds;
+    private string? _maxText;
+    private TValue? _valueFor;
+    private bool _valueSeconds;
+    private string? _valueText;
+
+    private string? MinText
+    {
+        get
+        {
+            var seconds = ShowSeconds;
+            if (EqualityComparer<TValue?>.Default.Equals(Min, _minFor) && seconds == _minSeconds)
+                return _minText;
+
+            _minFor = Min;
+            _minSeconds = seconds;
+            return _minText = Format(Min);
+        }
+    }
+
+    private string? MaxText
+    {
+        get
+        {
+            var seconds = ShowSeconds;
+            if (EqualityComparer<TValue?>.Default.Equals(Max, _maxFor) && seconds == _maxSeconds)
+                return _maxText;
+
+            _maxFor = Max;
+            _maxSeconds = seconds;
+            return _maxText = Format(Max);
+        }
+    }
+
+    private string? ValueText
+    {
+        get
+        {
+            var seconds = ShowSeconds;
+            if (EqualityComparer<TValue?>.Default.Equals(CurrentValue, _valueFor) && seconds == _valueSeconds)
+                return _valueText;
+
+            _valueFor = CurrentValue;
+            _valueSeconds = seconds;
+            return _valueText = Format(CurrentValue);
+        }
+    }
+
+    // The step text is built when the step changes, not on every render.
+    private int? _stepFor;
+    private string? _stepText;
+
+    private string? StepText
+    {
+        get
+        {
+            if (!IsTime || StepSeconds is not > 0)
+                return null;
+
+            if (_stepText is null || StepSeconds != _stepFor)
+            {
+                _stepFor = StepSeconds;
+                _stepText = StepSeconds.Value.ToString(CultureInfo.InvariantCulture);
+            }
+
+            return _stepText;
+        }
     }
 
     private static bool TryParse(string text, out TValue value)

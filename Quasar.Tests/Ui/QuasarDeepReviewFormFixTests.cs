@@ -9,7 +9,7 @@ using Xunit;
 
 namespace Quasar.Tests.Ui;
 
-/// <summary>Regression tests for the problems the deep review found in forms, tabs and the stepper.</summary>
+/// <summary>Regression tests for forms, tabs and the stepper.</summary>
 public sealed class QuasarDeepReviewFormFixTests
 {
     private static RenderFragment Text(string text) => builder => builder.AddContent(0, text);
@@ -211,6 +211,7 @@ public sealed class QuasarDeepReviewFormFixTests
         var buttons = cut.FindAll("[role=tab]");
         Assert.Equal("Delete", buttons[0].GetAttribute("aria-keyshortcuts"));
         Assert.Null(buttons[1].GetAttribute("aria-keyshortcuts"));
+        Assert.NotEmpty(cut.FindAll("[role=tooltip]"));
         Assert.All(cut.FindAll("[role=tooltip]"), tip => Assert.Equal("true", tip.GetAttribute("aria-hidden")));
 
         // Focus can sit on the disabled tab; Delete there closes nothing.

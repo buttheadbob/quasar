@@ -246,6 +246,12 @@ public sealed class QuasarTabGuardTests
         var focus = Assert.Single(context.JSInterop.Invocations, call => call.Identifier == "Blazor._internal.domWrapper.focus");
         Assert.Equal(cut.FindAll("[role=tab]")[1].GetAttribute("blazor:elementReference"), ((ElementReference)focus.Arguments[0]!).Id);
 
+        // A bare Enter or Space keydown opens nothing: the bar does not act on it, and only the browser turns the key into a click.
+        await cut.Find("[role=tablist]").KeyDownAsync(new KeyboardEventArgs { Key = "Enter" });
+        await cut.Find("[role=tablist]").KeyDownAsync(new KeyboardEventArgs { Key = " " });
+        Assert.Empty(changes);
+        Assert.Equal("true", cut.FindAll("[role=tab]")[0].GetAttribute("aria-selected"));
+
         // Enter or Space on a focused tab is a click on it, which opens it.
         await cut.FindAll("[role=tab]")[1].ClickAsync();
         Assert.Equal(["plain"], changes);
@@ -346,7 +352,7 @@ public sealed class QuasarTabGuardTests
         await using var context = new QuasarUiTestContext();
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var calls = 0;
-        var changes = new List<string?>();
+        var changes = new QuasarSyncList<string?>();
         using var cut = context.Render<QuasarTabs>(p => p
             .Add(x => x.Tabs, FormAndPlain())
             .Add(x => x.ActiveTabChanged, EventCallback.Factory.Create<string?>(this, changes.Add))
@@ -370,7 +376,7 @@ public sealed class QuasarTabGuardTests
 
         await Task.WhenAll(first, second).WaitAsync(QuasarTestWait.Gate);
 
-        await cut.WaitForAssertionAsync(() => Assert.Equal(["plain"], changes));
+        await cut.WaitForAssertionAsync(() => Assert.Equal(["plain"], changes.Snapshot()));
         Assert.Equal(1, calls);
     }
 
@@ -379,16 +385,24 @@ public sealed class QuasarTabGuardTests
     {
         await using var context = new QuasarUiTestContext();
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var changes = new List<string?>();
         var tabs = FormAndPlain();
         using var cut = context.Render<QuasarTabs>(p => p
             .Add(x => x.Tabs, tabs)
             .Add(x => x.ActiveTabChanged, EventCallback.Factory.Create<string?>(this, changes.Add))
-            .Add(x => x.OnTabChanging, EventCallback.Factory.Create<QuasarTabChangingEventArgs>(this, async _ => await gate.Task.WaitAsync(QuasarTestWait.Gate))));
+            .Add(x => x.OnTabChanging, EventCallback.Factory.Create<QuasarTabChangingEventArgs>(this, async _ =>
+            {
+                entered.TrySetResult();
+                await gate.Task.WaitAsync(QuasarTestWait.Gate);
+            })));
 
         var click = cut.FindAll("[role=tab]")[1].ClickAsync();
         try
         {
+            // The removal happens only after the check has started, so the empty list below is the removal and not a click
+            // that was dropped before the check.
+            await entered.Task.WaitAsync(QuasarTestWait.Gate);
             cut.Render(p => p.Add(x => x.Tabs, [tabs[0]]));
         }
         finally
@@ -435,17 +449,25 @@ public sealed class QuasarTabGuardTests
     {
         await using var context = new QuasarUiTestContext();
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var changes = new List<string?>();
         QuasarTabItem[] tabs = [new("a", "A", Text("A")), new("b", "B", Text("B")), new("c", "C", Text("C"))];
         using var cut = context.Render<QuasarTabs>(p => p
             .Add(x => x.Tabs, tabs)
             .Add(x => x.ActiveTab, "a")
             .Add(x => x.ActiveTabChanged, EventCallback.Factory.Create<string?>(this, changes.Add))
-            .Add(x => x.OnTabChanging, EventCallback.Factory.Create<QuasarTabChangingEventArgs>(this, async _ => await gate.Task.WaitAsync(QuasarTestWait.Gate))));
+            .Add(x => x.OnTabChanging, EventCallback.Factory.Create<QuasarTabChangingEventArgs>(this, async _ =>
+            {
+                entered.TrySetResult();
+                await gate.Task.WaitAsync(QuasarTestWait.Gate);
+            })));
 
         var click = cut.FindAll("[role=tab]")[1].ClickAsync();
         try
         {
+            // The page moves the tab only after the check has started, so the empty list below is the move and not a click
+            // that was dropped before the check.
+            await entered.Task.WaitAsync(QuasarTestWait.Gate);
             cut.Render(p => p.Add(x => x.ActiveTab, "c"));
         }
         finally

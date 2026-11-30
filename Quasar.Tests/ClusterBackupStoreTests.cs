@@ -5,7 +5,7 @@ using Xunit;
 
 namespace Quasar.Tests;
 
-// SE-1349: cluster backups as skeletons plus content-addressed objects.
+// Cluster backups as skeletons plus content-addressed objects.
 public sealed class ClusterBackupStoreTests : IDisposable
 {
     private readonly string root = Path.Combine(Path.GetTempPath(), "quasar-backup-store-" + Guid.NewGuid().ToString("N"));
@@ -152,7 +152,7 @@ public sealed class ClusterBackupStoreTests : IDisposable
         Assert.Throws<InvalidDataException>(() => Read("first"));
     }
 
-    // SE-1969: text-like content compresses (registry, journals, configs); saves and random bytes do not.
+    // Text-like content compresses (registry, journals, configs); saves and random bytes do not.
     private static byte[] Text(int length, int seed)
     {
         var random = new Random(seed);

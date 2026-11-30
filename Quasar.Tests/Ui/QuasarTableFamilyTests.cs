@@ -226,7 +226,8 @@ public sealed class QuasarTableFamilyTests
 
         var heading = cut.Find("tr.quasar-table-groups th[colspan='2']");
         Assert.Equal("Stats", heading.TextContent.Trim());
-        Assert.Equal(2, cut.FindAll("tr.quasar-table-groups th").Count);
+        Assert.Single(cut.FindAll("tr.quasar-table-groups th"));
+        Assert.Single(cut.FindAll("tr.quasar-table-groups td.quasar-table-groupheading"));
         Assert.Equal(3, cut.FindAll("thead tr")[1].QuerySelectorAll("th").Length);
     }
 

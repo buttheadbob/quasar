@@ -25,14 +25,15 @@
         }
     </legend>
 
-    @foreach (var option in _options)
+    @for (var position = 0; position < _options.Count; position++)
     {
+        var option = _options[position];
         <label class="@_choiceClass">
             <input type="radio"
                    name="@FieldId"
                    checked="@IsSelected(option.Value)"
                    disabled="@(Disabled || ReadOnly || option.Disabled)"
-                   @onchange="() => ChooseAsync(option.Value)" />
+                   @onchange="ChooseHandler(position)" />
             <span class="quasar-choice-label">@option.Text</span>
         </label>
     }
@@ -78,7 +79,74 @@
         base.OnParametersSet();
         _toneClass = ToneClass("radio", Tone);
         _choiceClass = QuasarChoiceClasses.Build("radio", LabelPlacement, FullWidth, null);
-        _options = Items as IReadOnlyList<QuasarOption<T>> ?? Items?.ToList() ?? [];
+        TakeOptions();
+    }
+
+    // The options as a list. A list the page gave is used as it is. Any other sequence is copied, and the copy is kept for as
+    // long as the sequence holds the same options, so a steady render copies nothing.
+    private IReadOnlyList<QuasarOption<T>>? _copy;
+
+    private void TakeOptions()
+    {
+        if (Items is IReadOnlyList<QuasarOption<T>> list)
+            _options = list;
+        else
+            _options = _copy = Items is null ? [] : CopyOf(Items, _copy);
+    }
+
+    // The options of a sequence, enumerated once. The list already kept is returned when the sequence holds the same options, so a
+    // steady render makes no copy; otherwise a new list is made.
+    private static IReadOnlyList<QuasarOption<T>> CopyOf(IEnumerable<QuasarOption<T>> items, IReadOnlyList<QuasarOption<T>>? kept)
+    {
+        List<QuasarOption<T>>? fresh = null;
+        var at = 0;
+        foreach (var option in items)
+        {
+            if (fresh is null)
+            {
+                if (kept is not null && at < kept.Count && EqualityComparer<QuasarOption<T>>.Default.Equals(kept[at], option))
+                {
+                    at++;
+                    continue;
+                }
+
+                fresh = new List<QuasarOption<T>>(at + 1);
+                for (var before = 0; before < at; before++)
+                    fresh.Add(kept![before]);
+            }
+
+            fresh.Add(option);
+            at++;
+        }
+
+        if (fresh is null)
+            return kept is not null && kept.Count == at ? kept : kept?.Take(at).ToList() ?? [];
+
+        return fresh;
+    }
+
+    // The change handlers are made once for a value at a position, not on every render. The handler holds the value of the
+    // option it was drawn for; a handler is rebuilt only when the value at its position changes.
+    private const int CachedHandlers = 256;
+    private (T Value, EventCallback<ChangeEventArgs> Handler)[] _handlers = [];
+
+    private EventCallback<ChangeEventArgs> ChooseHandler(int position)
+    {
+        var value = _options[position].Value;
+        if ((uint)position >= CachedHandlers)
+            return EventCallback.Factory.Create<ChangeEventArgs>(this, () => ChooseAsync(value));
+
+        if (position >= _handlers.Length)
+            Array.Resize(ref _handlers, Math.Min(CachedHandlers, Math.Max(position + 1, Math.Max(8, _handlers.Length * 2))));
+
+        var entry = _handlers[position];
+        if (!entry.Handler.HasDelegate || !EqualityComparer<T>.Default.Equals(entry.Value, value))
+        {
+            entry = (value, EventCallback.Factory.Create<ChangeEventArgs>(this, () => ChooseAsync(value)));
+            _handlers[position] = entry;
+        }
+
+        return entry.Handler;
     }
 
     private bool IsSelected(T value) => EqualityComparer<T>.Default.Equals(value, CurrentValue);

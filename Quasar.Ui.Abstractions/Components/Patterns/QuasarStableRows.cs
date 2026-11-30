@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -14,6 +15,8 @@ namespace Quasar.Ui.Components;
 /// <c language="text">Equals</c> and <c language="text">GetHashCode</c> to compare the key).
 /// </summary>
 /// <remarks>
+/// One instance belongs to one view: it keeps the rows it was given and is not thread-safe, so do not share an instance
+/// between circuits or call it from two threads at once.
 /// Two instances count as unchanged when they are of the same runtime type and their public properties and fields, written
 /// as JSON for that runtime type, are the same. A member marked <c language="text">[JsonIgnore]</c> is not compared, so a
 /// change only there keeps the previous instance. A row that cannot be written as JSON (a reference cycle, an unsupported
@@ -22,22 +25,15 @@ namespace Quasar.Ui.Components;
 /// make the row count as changed. The key function must give every row a text; a null key throws an
 /// <see cref="ArgumentException"/> that names the row. A list that holds the very same row objects as the previous call's list
 /// (the same snapshot read again) gets the previous result without any comparison, so such a call costs only a pass over the
-/// references; change the content of an object in place and give it again in the same list, and it is not noticed.
+/// references; change the content of an object in place and give it again in the same list, and it is not noticed. To
+/// recognise that snapshot the cache keeps a reference to each row of the last call, the fresh ones included, until the
+/// next call.
 /// </remarks>
 public sealed class QuasarStableRows<T>
     where T : class
 {
     // A buffer that grew past this many bytes for one very large row is let go after the comparison instead of being kept.
     private const int MaxKeptBufferBytes = 1 << 20;
-
-    // Fields count too: a row type that keeps its data in public fields still has that data compared.
-    private static readonly JsonSerializerOptions Options = new()
-    {
-        IncludeFields = true,
-
-        // NaN and the infinities are written as text, so a row with an unknown ratio is still compared, not always taken as changed.
-        NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
-    };
 
     private readonly Func<T, string> _key;
     private Dictionary<string, T> _rows = new(StringComparer.Ordinal);
@@ -55,8 +51,6 @@ public sealed class QuasarStableRows<T>
     private readonly List<T> _input = [];
     private ArrayBufferWriter<byte>? _previousBytes;
     private ArrayBufferWriter<byte>? _freshBytes;
-    private Utf8JsonWriter? _previousWriter;
-    private Utf8JsonWriter? _freshWriter;
 
     /// <summary>Creates the cache.</summary>
     /// <param name="key">Gives the id of a row: the same text for the same row on every rebuild.</param>
@@ -90,20 +84,20 @@ public sealed class QuasarStableRows<T>
         }
     }
 
-    private IReadOnlyList<T> ReuseList(IReadOnlyList<T> given)
+    private IReadOnlyList<T> ReuseList(IReadOnlyList<T> items)
     {
-        if (SameObjectsAsLastCall(given))
+        if (SameObjectsAsLastCall(items))
             return _lastResult;
 
         var next = _spare;
         next.Clear();
-        var result = new List<T>(given.Count);
-        for (var index = 0; index < given.Count; index++)
+        var result = new List<T>(items.Count);
+        for (var index = 0; index < items.Count; index++)
         {
-            var fresh = given[index];
+            var fresh = items[index];
             var id = _key(fresh);
             if (id is null)
-                throw new ArgumentException($"The key function returned null for row {result.Count}; every row needs a text id.", "items");
+                throw new ArgumentException($"The key function returned null for row {result.Count}; every row needs a text id.", nameof(items));
 
             var item = fresh;
             // Compares the previous instance as it is now, so an instance edited in place is replaced.
@@ -119,10 +113,10 @@ public sealed class QuasarStableRows<T>
         (_rows, _spare) = (next, _rows);
         _spare.Clear();
 
-        if (_lastFresh.Length != given.Count)
-            _lastFresh = new T[given.Count];
+        if (_lastFresh.Length != items.Count)
+            _lastFresh = new T[items.Count];
         for (var index = 0; index < _lastFresh.Length; index++)
-            _lastFresh[index] = given[index];
+            _lastFresh[index] = items[index];
 
         _lastResult = result;
         return result;
@@ -154,20 +148,12 @@ public sealed class QuasarStableRows<T>
         _freshBytes ??= new ArrayBufferWriter<byte>();
         _previousBytes.ResetWrittenCount();
         _freshBytes.ResetWrittenCount();
+        var previousWriter = QuasarStableRowsJson.Rent(_previousBytes);
+        var freshWriter = QuasarStableRowsJson.Rent(_freshBytes);
         try
         {
-            if (_previousWriter is null)
-                _previousWriter = new Utf8JsonWriter(_previousBytes);
-            else
-                _previousWriter.Reset(_previousBytes);
-
-            if (_freshWriter is null)
-                _freshWriter = new Utf8JsonWriter(_freshBytes);
-            else
-                _freshWriter.Reset(_freshBytes);
-
-            JsonSerializer.Serialize(_previousWriter, previous, type, Options);
-            JsonSerializer.Serialize(_freshWriter, fresh, type, Options);
+            JsonSerializer.Serialize(previousWriter, previous, type, QuasarStableRowsJson.Options);
+            JsonSerializer.Serialize(freshWriter, fresh, type, QuasarStableRowsJson.Options);
             return _previousBytes.WrittenSpan.SequenceEqual(_freshBytes.WrittenSpan);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -176,12 +162,42 @@ public sealed class QuasarStableRows<T>
         }
         finally
         {
+            QuasarStableRowsJson.Return(previousWriter);
+            QuasarStableRowsJson.Return(freshWriter);
             if (_previousBytes.Capacity > MaxKeptBufferBytes || _freshBytes.Capacity > MaxKeptBufferBytes)
-            {
-                _previousWriter?.Dispose();
-                _freshWriter?.Dispose();
-                (_previousBytes, _freshBytes, _previousWriter, _freshWriter) = (null, null, null, null);
-            }
+                (_previousBytes, _freshBytes) = (null, null);
         }
+    }
+}
+
+// What the comparison of QuasarStableRows shares, outside the generic type so one copy exists for every row type: the options, and
+// writers that are reused between comparisons (like pooled arrays, they live as long as the process and hold no output between uses).
+internal static class QuasarStableRowsJson
+{
+    // Fields count too: a row type that keeps its data in public fields still has that data compared.
+    internal static readonly JsonSerializerOptions Options = new()
+    {
+        IncludeFields = true,
+
+        // NaN and the infinities are written as text, so a row with an unknown ratio is still compared, not always taken as changed.
+        NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
+    };
+
+    private static readonly ConcurrentBag<Utf8JsonWriter> Writers = [];
+
+    internal static Utf8JsonWriter Rent(IBufferWriter<byte> output)
+    {
+        if (!Writers.TryTake(out var writer))
+            return new Utf8JsonWriter(output);
+
+        writer.Reset(output);
+        return writer;
+    }
+
+    internal static void Return(Utf8JsonWriter writer)
+    {
+        // Pointed away from the buffer it wrote to, so a large row's buffer is not kept alive by an idle writer.
+        writer.Reset(Stream.Null);
+        Writers.Add(writer);
     }
 }

@@ -10,6 +10,7 @@
             @if (Required)
             {
                 <span class="quasar-input-required" aria-hidden="true">*</span>
+                <span class="quasar-sr-only">@QuasarRequiredText.RequiredWord</span>
             }
         </span>
     }
@@ -22,14 +23,14 @@
          role="group"
          aria-labelledby="@(string.IsNullOrWhiteSpace(Label) ? null : LabelId)"
          aria-describedby="@DescribedBy">
-        @foreach (var option in _options)
+        @for (var index = 0; index < _options.Count; index++)
         {
-            var item = option;
+            var item = _options[index];
             <QuasarChip Selected="IsSelected(item.Value)"
                         Disabled="@(item.Disabled || Disabled)"
                         ReadOnly="ReadOnly"
                         Tone="Tone"
-                        OnClick="() => ToggleAsync(item.Value)">@item.Text</QuasarChip>
+                        OnClick="ToggleFor(index)">@item.Text</QuasarChip>
         }
     </div>
 
@@ -53,6 +54,31 @@
 
     private string LabelId => FieldId + "-label";
 
+    // The click handlers are made once for a value at a position, not on every render. The handler holds the value of the
+    // option it was drawn for; it is rebuilt only when the value at its position changes, so a list changed in place gets
+    // handlers for its new values and an unchanged list allocates nothing.
+    private const int CachedHandlers = 256;
+    private (T Value, EventCallback Handler)[] _handlers = [];
+
+    private EventCallback ToggleFor(int position)
+    {
+        var value = _options[position].Value;
+        if ((uint)position >= CachedHandlers)
+            return EventCallback.Factory.Create(this, () => ToggleAsync(value));
+
+        if (position >= _handlers.Length)
+            Array.Resize(ref _handlers, Math.Min(CachedHandlers, Math.Max(position + 1, Math.Max(8, _handlers.Length * 2))));
+
+        var entry = _handlers[position];
+        if (!entry.Handler.HasDelegate || !EqualityComparer<T>.Default.Equals(entry.Value, value))
+        {
+            entry = (value, EventCallback.Factory.Create(this, () => ToggleAsync(value)));
+            _handlers[position] = entry;
+        }
+
+        return entry.Handler;
+    }
+
     /// <inheritdoc />
     protected override bool ValuesEqual(IReadOnlyList<T> left, IReadOnlyList<T> right) =>
         (left ?? []).SequenceEqual(right ?? []);
@@ -65,28 +91,41 @@
     {
         base.OnParametersSet();
         _options = Items as IReadOnlyList<QuasarOption<T>> ?? Items?.ToList() ?? [];
-
-        // The page may have changed the list in place (same list, an item replaced) before it drew again, so the set is
-        // built again from the list as it is now.
-        _selectedSource = null;
     }
 
     private HashSet<T>? _selectedSet;
     private IReadOnlyList<T>? _selectedSource;
+    private List<T> _selectedSnapshot = [];
 
-    // One set per list the field holds, built when the list changes and on each parameter set, not for every chip.
+    // One set per selection, built when the selection differs from the one the set was made from, not for every chip. A list
+    // the page changes in place keeps its identity and its length, so its content is compared; an unchanged selection costs
+    // a walk and no allocation.
     private bool IsSelected(T value)
     {
         if (CurrentValue is not { Count: > 0 } selected)
             return false;
 
-        if (!ReferenceEquals(selected, _selectedSource))
+        if (!ReferenceEquals(selected, _selectedSource)
+            || selected.Count != _selectedSnapshot.Count
+            || !SameValues(selected, _selectedSnapshot))
         {
             _selectedSource = selected;
-            _selectedSet = [.. selected];
+            _selectedSnapshot = [.. selected];
+            _selectedSet = [.. _selectedSnapshot];
         }
 
         return _selectedSet!.Contains(value);
+    }
+
+    private static bool SameValues(IReadOnlyList<T> values, List<T> seen)
+    {
+        for (var index = 0; index < seen.Count; index++)
+        {
+            if (!EqualityComparer<T>.Default.Equals(values[index], seen[index]))
+                return false;
+        }
+
+        return true;
     }
 
     // The new list keeps option order, whatever order the chips are pressed in.

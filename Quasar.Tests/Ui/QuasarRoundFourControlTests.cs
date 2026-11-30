@@ -6,7 +6,7 @@ using Xunit;
 namespace Quasar.Tests.Ui;
 
 /// <summary>
-/// Round-four guards: menu items, icon buttons and submenus refuse clicks while disabled, guarded handlers survive a subclass
+/// Menu items, icon buttons and submenus refuse clicks while disabled, guarded handlers survive a subclass
 /// that skips base OnInitialized, tables act only on rows they show now, and number and text fields after a lock.
 /// </summary>
 public sealed class QuasarRoundFourControlTests

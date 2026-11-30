@@ -23,11 +23,11 @@
              class="quasar-rating"
              role="img"
              tabindex="@(Errors.Count > 0 ? "-1" : null)"
-             aria-label="@ReadOnlyText"
+             aria-label="@ReadOnlyName"
              aria-describedby="@DescribedBy">
             @for (var star = 1; star <= EffectiveMax; star++)
             {
-                <span class="quasar-rating-star @(star <= CurrentValue ? "is-filled" : null)">
+                <span class="@(star <= CurrentValue ? FilledStarClass : StarClass)">
                     <QuasarIcon Icon="@(star <= CurrentValue ? QuasarIcons.Star : QuasarIcons.StarBorder)" />
                 </span>
             }
@@ -40,27 +40,27 @@
              class="quasar-rating"
              role="radiogroup"
              aria-labelledby="@(string.IsNullOrWhiteSpace(Label) ? null : LabelId)"
-             aria-label="@(string.IsNullOrWhiteSpace(Label) ? "Rating" : null)"
+             aria-label="@InteractiveName"
              aria-invalid="@(Errors.Count > 0 ? "true" : null)"
              aria-required="@AriaRequired"
              aria-describedby="@DescribedBy">
             @for (var star = 1; star <= EffectiveMax; star++)
             {
                 var value = star;
-                <label class="quasar-rating-star @(value <= CurrentValue ? "is-filled" : null)">
+                <label class="@(value <= CurrentValue ? FilledStarClass : StarClass)">
                     <input type="radio"
                            class="quasar-sr-only"
                            name="@_group"
                            checked="@(value == CurrentValue)"
-                           @onchange="() => PickAsync(value)" />
+                           @onchange="PickChange(value)" />
                     <QuasarIcon Icon="@(value <= CurrentValue ? QuasarIcons.Star : QuasarIcons.StarBorder)" />
-                    <span class="quasar-sr-only">@value of @EffectiveMax</span>
+                    <span class="quasar-sr-only">@StarText(value)</span>
                 </label>
             }
 
             @if (AllowClear && CurrentValue > 0)
             {
-                <button type="button" class="quasar-rating-clear" @onclick="() => PickAsync(0)">@ClearLabel</button>
+                <button type="button" class="quasar-rating-clear" @onclick="ClearClick">@ClearLabel</button>
             }
         </div>
     }
@@ -87,15 +87,137 @@
     /// <summary>Text of the clear button.</summary>
     [Parameter] public string ClearLabel { get; set; } = "Clear rating";
 
-    private string LabelId => $"{FieldId}-label";
+    private string LabelId
+    {
+        get
+        {
+            var id = FieldId;
+            if (string.Equals(id, _labelIdFor, StringComparison.Ordinal))
+                return _labelId!;
 
-    private string ReadOnlyText => string.IsNullOrWhiteSpace(Label)
-        ? $"{CurrentValue} of {EffectiveMax}"
-        : $"{Label}: {CurrentValue} of {EffectiveMax}";
+            _labelIdFor = id;
+            return _labelId = id + "-label";
+        }
+    }
+
+    private string? _labelId;
+    private string? _labelIdFor;
+
+    private const string StarClass = "quasar-rating-star";
+    private const string FilledStarClass = "quasar-rating-star is-filled";
+
+    // The page's own aria-label names the control when it gives one (any letter case), as QuasarMultiSelect's trigger does; a
+    // page's aria-labelledby names it too, so no second name is drawn then.
+    private string? PageName(out bool named)
+    {
+        named = false;
+        if (AdditionalAttributes is not { } extra)
+            return null;
+
+        string? label = null;
+        foreach (var (key, value) in extra)
+        {
+            if (string.Equals(key, "aria-label", StringComparison.OrdinalIgnoreCase) && value is string text && !string.IsNullOrWhiteSpace(text))
+                label = text;
+
+            named |= string.Equals(key, "aria-labelledby", StringComparison.OrdinalIgnoreCase);
+        }
+
+        named |= label is not null;
+        return label;
+    }
+
+    private string? InteractiveName
+    {
+        get
+        {
+            var page = PageName(out var named);
+            return page ?? (!named && string.IsNullOrWhiteSpace(Label) ? "Rating" : null);
+        }
+    }
+
+    private string? ReadOnlyName
+    {
+        get
+        {
+            var page = PageName(out var named);
+            return page ?? (named ? null : ReadOnlyText);
+        }
+    }
+
+    // Built when the value, the number of stars or the label changes, not on every render.
+    private string? _readOnlyText;
+    private (int, int, string?) _readOnlyTextFor;
+    private bool _readOnlyTextBuilt;
+
+    private string ReadOnlyText
+    {
+        get
+        {
+            var inputs = (CurrentValue, EffectiveMax, Label);
+            if (_readOnlyTextBuilt && _readOnlyTextFor.Equals(inputs))
+                return _readOnlyText!;
+
+            _readOnlyTextBuilt = true;
+            _readOnlyTextFor = inputs;
+            return _readOnlyText = string.IsNullOrWhiteSpace(Label)
+                ? string.Create(System.Globalization.CultureInfo.CurrentCulture, $"{CurrentValue} of {EffectiveMax}")
+                : string.Create(System.Globalization.CultureInfo.CurrentCulture, $"{Label}: {CurrentValue} of {EffectiveMax}");
+        }
+    }
+
+    // The spoken text of one star, made when the number of stars changes and not on every render.
+    private string[] _starTexts = BuildStarTexts(5);
+    private int _starTextsFor = 5;
+
+    private string StarText(int value)
+    {
+        var max = EffectiveMax;
+        if (max != _starTextsFor)
+        {
+            _starTextsFor = max;
+            _starTexts = BuildStarTexts(max);
+        }
+
+        return _starTexts[value];
+    }
+
+    private static string[] BuildStarTexts(int max)
+    {
+        var texts = new string[max + 1];
+        for (var value = 1; value <= max; value++)
+            texts[value] = string.Create(System.Globalization.CultureInfo.CurrentCulture, $"{value} of {max}");
+
+        return texts;
+    }
 
     private int EffectiveMax => Math.Clamp(Max, 1, 20);
 
     private int _checkedMax = 5;
+
+    // One handler per star and one for the clear button, made on first use and kept, so a render allocates none.
+    private readonly EventCallback<ChangeEventArgs>[] _starChanges = new EventCallback<ChangeEventArgs>[21];
+    private EventCallback<MouseEventArgs> _clearClick;
+
+    private EventCallback<MouseEventArgs> ClearClick
+    {
+        get
+        {
+            if (!_clearClick.HasDelegate)
+                _clearClick = EventCallback.Factory.Create<MouseEventArgs>(this, () => PickAsync(0));
+
+            return _clearClick;
+        }
+    }
+
+    private EventCallback<ChangeEventArgs> PickChange(int value)
+    {
+        var handler = _starChanges[value];
+        if (!handler.HasDelegate)
+            _starChanges[value] = handler = EventCallback.Factory.Create<ChangeEventArgs>(this, () => PickAsync(value));
+
+        return handler;
+    }
 
     /// <inheritdoc />
     protected override void OnParametersSet()

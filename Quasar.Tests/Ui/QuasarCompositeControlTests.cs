@@ -95,13 +95,18 @@ public sealed class QuasarCompositeControlTests
     public void ReorderMoveButtonRaisesTheMove()
     {
         QuasarReorderEventArgs? moved = null;
+        var items = new List<string>(StringsABC);
         using var context = new BunitContext();
         context.JSInterop.Mode = JSRuntimeMode.Loose;
         using var cut = context.Render<QuasarReorderList<string>>(p => p
             .Add(x => x.Label, "Order")
-            .Add(x => x.Items, StringsABC)
+            .Add(x => x.Items, items)
             .Add(x => x.ItemTemplate, item => builder => builder.AddContent(0, item))
-            .Add(x => x.OnReorder, EventCallback.Factory.Create<QuasarReorderEventArgs>(this, args => moved = args)));
+            .Add(x => x.OnReorder, EventCallback.Factory.Create<QuasarReorderEventArgs>(this, args =>
+            {
+                moved = args;
+                args.Apply(items);
+            })));
 
         cut.Find("button[aria-label='Move B down']").Click();
 

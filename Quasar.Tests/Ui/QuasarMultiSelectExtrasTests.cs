@@ -1,6 +1,5 @@
 using Bunit;
 using Microsoft.AspNetCore.Components;
-using Microsoft.Extensions.Time.Testing;
 using Quasar.Ui.Components;
 using Xunit;
 
@@ -49,16 +48,10 @@ public sealed class QuasarMultiSelectExtrasTests
     private static string[] Shown(IRenderedComponent<QuasarMultiSelect<string>> cut) =>
         cut.FindAll(".quasar-multiselect-options .quasar-choice-label").Select(label => label.TextContent.Trim()).ToArray();
 
-    // The filter waits a pause (150 ms) on the app's clock and the input event lasts through it, so the event's task is kept,
-    // the fake clock is moved past the pause, and only then is the task awaited. The pause itself is checked in
-    // QuasarC1FixFXT1Tests.
-    private static async Task FilterAsync(IRenderedComponent<QuasarMultiSelect<string>> cut, FakeTimeProvider time, string text)
-    {
-        var typing = cut.Find("input.quasar-multiselect-filter").InputAsync(text);
-        await QuasarFieldClock.SettleAsync(cut);
-        time.Advance(TimeSpan.FromMilliseconds(150));
-        await typing.WaitAsync(QuasarTestWait.Gate, TimeProvider.System);
-    }
+    // The filter waits a pause (150 ms) on the app's clock; the shared helper moves that clock only once the control has
+    // made its timer. The pause itself is checked in QuasarC1FixFXT1Tests.
+    private static Task FilterAsync(IRenderedComponent<QuasarMultiSelect<string>> cut, QuasarCountingClock time, string text) =>
+        QuasarFieldClock.FilterAsync(cut, time, "input.quasar-multiselect-filter", text);
 
     [Fact]
     public void TheListOfOptionsIsNamedByTheLabelOrByTheTranslatedFallback()
@@ -171,7 +164,7 @@ public sealed class QuasarMultiSelectExtrasTests
     [Fact]
     public async Task TheFilterShowsOnlyTheMatchingOptionsAndAnnouncesTheCount()
     {
-        await using var context = QuasarFieldClock.Context(out var time);
+        await using var context = QuasarFieldClock.CountingContext(out var time);
         using var cut = Render(context, p => p.Add(x => x.Filterable, true));
 
         Assert.Equal(Expected4, Shown(cut));
@@ -187,7 +180,7 @@ public sealed class QuasarMultiSelectExtrasTests
     [Fact]
     public async Task TheFilterIgnoresCaseAndSurroundingSpaces()
     {
-        await using var context = QuasarFieldClock.Context(out var time);
+        await using var context = QuasarFieldClock.CountingContext(out var time);
         using var cut = Render(context, p => p.Add(x => x.Filterable, true));
 
         await FilterAsync(cut, time, "  DELT ");
@@ -198,7 +191,7 @@ public sealed class QuasarMultiSelectExtrasTests
     [Fact]
     public async Task AFilterWithNoMatchShowsTheNoMatchesText()
     {
-        await using var context = QuasarFieldClock.Context(out var time);
+        await using var context = QuasarFieldClock.CountingContext(out var time);
         using var cut = Render(context, p => p.Add(x => x.Filterable, true).Add(x => x.NoMatchesText, "Nichts gefunden"));
 
         await FilterAsync(cut, time, "zzz");
@@ -211,7 +204,7 @@ public sealed class QuasarMultiSelectExtrasTests
     public async Task SelectAllActsOnlyOnTheOptionsTheFilterShows()
     {
         IReadOnlyList<string>? committed = null;
-        await using var context = QuasarFieldClock.Context(out var time);
+        await using var context = QuasarFieldClock.CountingContext(out var time);
         using var cut = Render(context, p => p
             .Add(x => x.SelectAll, true)
             .Add(x => x.Filterable, true)

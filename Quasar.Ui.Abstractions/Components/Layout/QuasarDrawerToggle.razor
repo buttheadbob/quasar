@@ -8,8 +8,8 @@
         data-quasar-drawer-toggle="@(string.IsNullOrWhiteSpace(For) ? null : For)"
         aria-controls="@(string.IsNullOrWhiteSpace(For) ? null : For)"
         aria-expanded="false"
-        aria-label="@Label"
-        title="@Label">
+        aria-label="@ButtonLabel"
+        title="@ButtonLabel">
     @if (ChildContent is not null)
     {
         @ChildContent
@@ -25,6 +25,9 @@
 
     // Reports mistakes in the page's parameters to the host's log, once per mistake; created on the first one.
     private QuasarWarnings Warnings => _warnings ??= new QuasarWarnings(Services, GetType());
+
+    // The name of the button, defaulted so an unchecked resource lookup cannot leave it unnamed.
+    private string ButtonLabel => QuasarText.Fill(Label, "Toggle navigation");
 
     /// <inheritdoc />
     protected override void OnParametersSet()

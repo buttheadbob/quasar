@@ -405,7 +405,7 @@ public sealed class QuasarListboxTests
     [Fact]
     public async Task TheFilterShowsOnlyTheMatchingItemsAndAnnouncesTheCount()
     {
-        await using var context = QuasarFieldClock.Context(out var time);
+        await using var context = QuasarFieldClock.CountingContext(out var time);
         using var cut = Render(context, p => p.Add(x => x.Filterable, true));
 
         await FilterAsync(cut, time, "an");
@@ -420,7 +420,7 @@ public sealed class QuasarListboxTests
     [Fact]
     public async Task AFilterWithNoMatchShowsTheNoMatchesText()
     {
-        await using var context = QuasarFieldClock.Context(out var time);
+        await using var context = QuasarFieldClock.CountingContext(out var time);
         using var cut = Render(context, p => p.Add(x => x.Filterable, true).Add(x => x.NoMatchesText, "Nichts"));
 
         await FilterAsync(cut, time, "zzz");
@@ -429,16 +429,10 @@ public sealed class QuasarListboxTests
         Assert.Empty(cut.FindAll("li[role=option]"));
     }
 
-    // The filter waits a pause (150 ms) on the app's clock and the input event lasts through it, so the event's task is kept,
-    // the fake clock is moved past the pause, and only then is the task awaited. The pause itself is checked in
-    // QuasarC1FixFXT1Tests.
-    private static async Task FilterAsync(IRenderedComponent<QuasarListbox<string>> cut, FakeTimeProvider time, string text)
-    {
-        var typing = cut.Find("input[type=search]").InputAsync(text);
-        await QuasarFieldClock.SettleAsync(cut);
-        time.Advance(TimeSpan.FromMilliseconds(150));
-        await typing.WaitAsync(QuasarTestWait.Gate, TimeProvider.System);
-    }
+    // The filter waits a pause (150 ms) on the app's clock; the shared helper moves that clock only once the control has
+    // made its timer. The pause itself is checked in QuasarC1FixFXT1Tests.
+    private static Task FilterAsync(IRenderedComponent<QuasarListbox<string>> cut, QuasarCountingClock time, string text) =>
+        QuasarFieldClock.FilterAsync(cut, time, "input[type=search]", text);
 
     [Fact]
     public void NoItemsShowTheEmptyText()

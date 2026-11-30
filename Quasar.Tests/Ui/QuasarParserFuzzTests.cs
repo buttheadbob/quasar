@@ -47,12 +47,14 @@ public sealed partial class QuasarParserFuzzTests
     }
 
     // Pieces the random single characters almost never put together: a number with a unit, calc(, a scheme, a separator, a
-    // control character. Joined at random they reach the accepted lengths, the allowed addresses and the dangerous schemes.
+    // colour, a control character. Joined at random they reach the accepted lengths, the allowed addresses, the dangerous
+    // schemes and the parsed colours.
     private static readonly string[] Tokens =
     [
         "0", "5", "12", "1.5", ".5", "100", "px", "%", "em", "rem", "ch", "vw", "vh", "dvh", "vmin", " ", " + ", " - ", " * ", "/", "(", ")",
         "calc(", "calc(100% - ", "url(", "var(--x", "/*", "*/", "javascript:", "JaVa\tScRiPt:", "vbscript:", "data:text/html,", "data:",
         "http://", "https://", "//", "\\", "mailto:", "tel:", "ftp:", "file:", "blob:", "about:", "a", "x.test", "?", "#", "&", "=", "@", "\t", "\n", "\0",
+        "#fff", "#ffff", "#ffffff", "#ffffffff", "rgb(1,2,3)", "rgba(1,2,3,0.5)",
     ];
 
     private static string FromTokens(Random random)
@@ -82,13 +84,13 @@ public sealed partial class QuasarParserFuzzTests
     }
 
     [Fact]
-    public void TheRandomRoundsReachAcceptedLengthsAndAllowedAddressesAndDangerousSchemes()
+    public void TheRandomRoundsReachAcceptedLengthsAndAllowedAddressesAndDangerousSchemesAndParsedColours()
     {
         // The positive control of the fuzz tests below: their random input does get past the length pattern, does produce
-        // addresses the product allows, and does start with the schemes it refuses. Without this a generator that never gets
-        // there would let every oracle pass for nothing.
+        // addresses the product allows, does start with the schemes it refuses, and does parse as a column. Without this a
+        // generator that never gets there would let every oracle pass for nothing.
         var tokens = new Random(20261129);
-        int lengths = 0, allowed = 0, dangerous = 0;
+        int lengths = 0, allowed = 0, dangerous = 0, colours = 0;
         for (var round = 0; round < Rounds; round++)
         {
             var input = FromTokens(tokens);
@@ -96,6 +98,8 @@ public sealed partial class QuasarParserFuzzTests
                 lengths++;
             if (QuasarUrlSafety.IsSafeHref(input))
                 allowed++;
+            if (QuasarColor.TryParse(input, out _))
+                colours++;
             var collapsed = new string(input.Where(character => !char.IsWhiteSpace(character) && !char.IsControl(character)).ToArray());
             if (collapsed.StartsWith("javascript:", StringComparison.OrdinalIgnoreCase)
                 || collapsed.StartsWith("vbscript:", StringComparison.OrdinalIgnoreCase)
@@ -103,9 +107,10 @@ public sealed partial class QuasarParserFuzzTests
                 dangerous++;
         }
 
-        Assert.True(lengths > 20, $"Only {lengths} accepted lengths");
-        Assert.True(allowed > 20, $"Only {allowed} allowed addresses");
-        Assert.True(dangerous > 20, $"Only {dangerous} dangerous schemes");
+        Assert.True(lengths > 20, $"Only {lengths.ToString(System.Globalization.CultureInfo.InvariantCulture)} accepted lengths");
+        Assert.True(allowed > 20, $"Only {allowed.ToString(System.Globalization.CultureInfo.InvariantCulture)} allowed addresses");
+        Assert.True(dangerous > 20, $"Only {dangerous.ToString(System.Globalization.CultureInfo.InvariantCulture)} dangerous schemes");
+        Assert.True(colours > 20, $"Only {colours.ToString(System.Globalization.CultureInfo.InvariantCulture)} parsed colours");
     }
 
     [Fact]
@@ -251,8 +256,10 @@ public sealed partial class QuasarParserFuzzTests
             _ = QuasarTableFilter.Matches(input, ">" + input);
             _ = QuasarTableFilter.Matches(input, "=" + input);
             _ = QuasarCsv.Cell(input);
-            Assert.EndsWith(".csv", QuasarCsv.FileName(input), StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain('/', QuasarCsv.FileName(input));
+            var name = QuasarCsv.FileName(input);
+            Assert.EndsWith(".csv", name, StringComparison.OrdinalIgnoreCase);
+            // The nine characters Windows refuses, and the control characters the product also replaces.
+            Assert.DoesNotContain(name, character => (character is '/' or '\\' or '"' or '<' or '>' or '|' or ':' or '*' or '?') || char.IsControl(character));
         }
     }
 
@@ -285,7 +292,7 @@ public sealed partial class QuasarParserFuzzTests
             // Not defused: the whole text has to be a number (a trailing quote or percent sign aside), as the rule says.
             var number = input.TrimEnd('"');
             number = number.EndsWith('%') ? number[..^1] : number;
-            var style = System.Globalization.NumberStyles.Float | System.Globalization.NumberStyles.AllowThousands;
+            const System.Globalization.NumberStyles style = System.Globalization.NumberStyles.Float | System.Globalization.NumberStyles.AllowThousands;
             Assert.True(
                 decimal.TryParse(number, style, System.Globalization.CultureInfo.InvariantCulture, out _)
                 || decimal.TryParse(number, style, System.Globalization.CultureInfo.CurrentCulture, out _),

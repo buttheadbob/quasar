@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Linq.Expressions;
+using System.Reflection;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
@@ -9,7 +10,7 @@ using Xunit;
 
 namespace Quasar.Tests.Ui;
 
-/// <summary>Regression tests for the second review round: locked controls, stale options, bindings and logged mistakes.</summary>
+/// <summary>Regression tests for locked controls, stale options, bindings and logged mistakes.</summary>
 public sealed class QuasarRoundTwoFixTests
 {
     private static readonly QuasarOption<string>[] Choices =
@@ -335,6 +336,7 @@ public sealed class QuasarRoundTwoFixTests
         await using var context = new BunitContext();
         context.JSInterop.Mode = JSRuntimeMode.Loose;
         using var cut = context.Render<BoundHost>();
+        Assert.Equal(10, cut.FindAll("tbody tr").Count);
 
         await cut.Find("select.quasar-table-pagesize-select").ChangeAsync(new ChangeEventArgs { Value = "25" });
 
@@ -345,8 +347,10 @@ public sealed class QuasarRoundTwoFixTests
         Assert.Equal(25, cut.FindAll("tbody tr").Count);
         Assert.Equal("25", cut.Find("select.quasar-table-pagesize-select").GetAttribute("value"));
 
-        // The two fields behind that (the user's pick and the page's own value) are kept as implementation pins.
-        Assert.Equal(25, table._userPageSize);
-        Assert.Equal(10, table._pageRowsPerPage);
+        // The two fields behind that (the user's pick and the page's own value) are internal state with no public
+        // accessor; they are read through TestMembers, so a rename fails here and names the member.
+        const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        Assert.Equal(25, (int)TestMembers.Field(typeof(QuasarTableBase<Row>), "_userPageSize", Flags).GetValue(table)!);
+        Assert.Equal(10, (int)TestMembers.Field(typeof(QuasarTableBase<Row>), "_pageRowsPerPage", Flags).GetValue(table)!);
     }
 }

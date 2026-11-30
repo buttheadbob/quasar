@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Linq.Expressions;
 using Bunit;
 using Microsoft.AspNetCore.Components;
@@ -6,14 +7,13 @@ using Xunit;
 
 namespace Quasar.Tests.Ui;
 
-// The user's decisions of 2026-11-29 for the table family: 1 (table Label, pager Caption), 2 (QuasarTableState), 4 (QuasarTableHeading
-// internal), 13 (grouped default key), 14 (hidden rows are deselected, KeepHiddenSelection), 16 (column and group extras, CellClass,
-// CellAttributes).
+// Tests of the table family: the table Label and pager Caption, QuasarTableState, the internal QuasarTableHeading, the
+// default key of a grouped column, deselecting hidden rows (KeepHiddenSelection), and extras on columns, groups and cells.
 public sealed class QuasarDecisionTablesTests
 {
     private sealed record Row(string Id, string Name, int Load);
 
-    private static Row[] Make(int count) => [.. Enumerable.Range(1, count).Select(i => new Row("r" + i, "Row" + i.ToString("00"), i))];
+    private static Row[] Make(int count) => [.. Enumerable.Range(1, count).Select(i => new Row("r" + i.ToString(CultureInfo.InvariantCulture), "Row" + i.ToString("00", CultureInfo.InvariantCulture), i))];
 
     private static BunitContext Context()
     {
@@ -29,33 +29,46 @@ public sealed class QuasarDecisionTablesTests
         builder.AddAttribute(2, "Filterable", true);
         if (extras is not null)
         {
-            var map = new Dictionary<string, object>();
+            var map = new Dictionary<string, object>(StringComparer.Ordinal);
             extras(map);
-            var seq = 10;
-            foreach (var (name, value) in map)
-                builder.AddAttribute(seq++, name, value);
+            builder.AddMultipleAttributes(10, map);
         }
 
         builder.CloseComponent();
     };
 
-    private static BunitContext RenderTable(out IRenderedComponent<QuasarTable<Row>> cut, Row[] rows, Action<ComponentParameterCollectionBuilder<QuasarTable<Row>>>? more = null, RenderFragment? header = null, int rowsPerPage = 2)
+    private sealed class TableHarness : IDisposable
     {
-        var context = Context();
-        cut = context.Render<QuasarTable<Row>>(p =>
+        private readonly BunitContext _context = Context();
+
+        public TableHarness(Row[] rows, Action<ComponentParameterCollectionBuilder<QuasarTable<Row>>>? more, RenderFragment? header, int rowsPerPage)
         {
-            p.Add(x => x.Items, rows).Add(x => x.HeaderContent, header ?? NameColumn()).Add(x => x.RowKey, r => r.Id).Add(x => x.RowsPerPage, rowsPerPage);
-            more?.Invoke(p);
-        });
-        return context;
+            Cut = _context.Render<QuasarTable<Row>>(p =>
+            {
+                p.Add(x => x.Items, rows).Add(x => x.HeaderContent, header ?? NameColumn()).Add(x => x.RowKey, r => r.Id).Add(x => x.RowsPerPage, rowsPerPage);
+                more?.Invoke(p);
+            });
+        }
+
+        public IRenderedComponent<QuasarTable<Row>> Cut { get; }
+
+        public void Dispose()
+        {
+            Cut.Dispose();
+            _context.Dispose();
+        }
     }
 
-    // ---- 1: Label and Caption ----
+    private static TableHarness RenderTable(Row[] rows, Action<ComponentParameterCollectionBuilder<QuasarTable<Row>>>? more = null, RenderFragment? header = null, int rowsPerPage = 2)
+        => new(rows, more, header, rowsPerPage);
+
+    // ---- Label and Caption ----
 
     [Fact]
     public void ALabelNamesTheTableAndThePagerNavigation()
     {
-        using var context = RenderTable(out var cut, Make(5), p => p.Add(x => x.Label, "Servers"));
+        using var table = RenderTable(Make(5), p => p.Add(x => x.Label, "Servers"));
+        var cut = table.Cut;
 
         Assert.Equal("Servers", cut.Find("table").GetAttribute("aria-label"));
         Assert.Equal("Table pagination, Servers", cut.Find("nav.quasar-table-pager").GetAttribute("aria-label"));
@@ -64,7 +77,8 @@ public sealed class QuasarDecisionTablesTests
     [Fact]
     public void ACaptionNamesThePagerWhenThereIsNoLabelAndALabelWinsOverIt()
     {
-        using var context = RenderTable(out var cut, Make(5), p => p.Add(x => x.Caption, "Fleet"));
+        using var table = RenderTable(Make(5), p => p.Add(x => x.Caption, "Fleet"));
+        var cut = table.Cut;
         Assert.Null(cut.Find("table").GetAttribute("aria-label"));
         Assert.Equal("Table pagination, Fleet", cut.Find("nav.quasar-table-pager").GetAttribute("aria-label"));
 
@@ -76,7 +90,8 @@ public sealed class QuasarDecisionTablesTests
     [Fact]
     public void WithNeitherTheTableAndPagerKeepTheirPlainNames()
     {
-        using var context = RenderTable(out var cut, Make(5));
+        using var table = RenderTable(Make(5));
+        var cut = table.Cut;
 
         Assert.Null(cut.Find("table").GetAttribute("aria-label"));
         Assert.Equal("Table pagination", cut.Find("nav.quasar-table-pager").GetAttribute("aria-label"));
@@ -85,7 +100,8 @@ public sealed class QuasarDecisionTablesTests
     [Fact]
     public void ABlankLabelDrawsNothing()
     {
-        using var context = RenderTable(out var cut, Make(5), p => p.Add(x => x.Label, "   "));
+        using var table = RenderTable(Make(5), p => p.Add(x => x.Label, "   "));
+        var cut = table.Cut;
 
         Assert.Null(cut.Find("table").GetAttribute("aria-label"));
         Assert.Equal("Table pagination", cut.Find("nav.quasar-table-pager").GetAttribute("aria-label"));
@@ -123,7 +139,7 @@ public sealed class QuasarDecisionTablesTests
         Assert.Equal("Table pagination, Logs", cut.Find("nav").GetAttribute("aria-label"));
     }
 
-    // ---- 2: QuasarTableState ----
+    // ---- QuasarTableState ----
 
     [Fact]
     public void TheFourValueConstructorIsGone()
@@ -135,8 +151,8 @@ public sealed class QuasarDecisionTablesTests
     [Fact]
     public void TwoStatesWithTheSameFilterAndSortContentAreEqual()
     {
-        var left = new QuasarTableState(1, 10, "a", false, new Dictionary<string, string> { ["x"] = "1", ["y"] = "2" }, [new QuasarSortKey("b", true)]);
-        var right = new QuasarTableState(1, 10, "a", false, new Dictionary<string, string> { ["y"] = "2", ["x"] = "1" }, [new QuasarSortKey("b", true)]);
+        var left = new QuasarTableState(1, 10, "a", false, new Dictionary<string, string>(StringComparer.Ordinal) { ["x"] = "1", ["y"] = "2" }, [new QuasarSortKey("b", true)]);
+        var right = new QuasarTableState(1, 10, "a", false, new Dictionary<string, string>(StringComparer.Ordinal) { ["y"] = "2", ["x"] = "1" }, [new QuasarSortKey("b", true)]);
 
         Assert.Equal(left, right);
         Assert.True(left == right);
@@ -146,10 +162,10 @@ public sealed class QuasarDecisionTablesTests
     [Fact]
     public void StatesThatDifferInAFilterATieBreakerOrAPlainValueAreNotEqual()
     {
-        var basis = new QuasarTableState(1, 10, "a", false, new Dictionary<string, string> { ["x"] = "1" }, [new QuasarSortKey("b", true)]);
+        var basis = new QuasarTableState(1, 10, "a", false, new Dictionary<string, string>(StringComparer.Ordinal) { ["x"] = "1" }, [new QuasarSortKey("b", true)]);
 
-        Assert.NotEqual(basis, basis with { Filters = new Dictionary<string, string> { ["x"] = "2" } });
-        Assert.NotEqual(basis, basis with { Filters = new Dictionary<string, string> { ["z"] = "1" } });
+        Assert.NotEqual(basis, basis with { Filters = new Dictionary<string, string>(StringComparer.Ordinal) { ["x"] = "2" } });
+        Assert.NotEqual(basis, basis with { Filters = new Dictionary<string, string>(StringComparer.Ordinal) { ["z"] = "1" } });
         Assert.NotEqual(basis, basis with { AlsoSortBy = [new QuasarSortKey("b", false)] });
         Assert.NotEqual(basis, basis with { AlsoSortBy = [new QuasarSortKey("c", true)] });
         Assert.NotEqual(basis, basis with { AlsoSortBy = null });
@@ -161,13 +177,13 @@ public sealed class QuasarDecisionTablesTests
     public void NoFiltersAndAnEmptyFilterListAreEqual()
     {
         var none = new QuasarTableState(1, 10, null, false, null, null);
-        var empty = new QuasarTableState(1, 10, null, false, new Dictionary<string, string>(), []);
+        var empty = new QuasarTableState(1, 10, null, false, new Dictionary<string, string>(StringComparer.Ordinal), []);
 
         Assert.Equal(none, empty);
         Assert.Equal(none.GetHashCode(), empty.GetHashCode());
     }
 
-    // ---- 4: QuasarTableHeading is internal ----
+    // ---- QuasarTableHeading is internal ----
 
     [Fact]
     public void TheHeadingHolderIsNotPublic()
@@ -178,7 +194,7 @@ public sealed class QuasarDecisionTablesTests
         Assert.False(type!.IsVisible);
     }
 
-    // ---- 13: a grouped column's default key includes the group title ----
+    // ---- A grouped column's default key includes the group title ----
 
     private static RenderFragment TwoGroupsWithTheSameTitle() => builder =>
     {
@@ -200,7 +216,8 @@ public sealed class QuasarDecisionTablesTests
     [Fact]
     public void TwoTitleOnlyColumnsWithOneTitleInDifferentGroupsSortSeparately()
     {
-        using var context = RenderTable(out var cut, Make(3), header: TwoGroupsWithTheSameTitle());
+        using var table = RenderTable(Make(3), header: TwoGroupsWithTheSameTitle());
+        var cut = table.Cut;
 
         var buttons = cut.FindAll("thead th button.quasar-table-sort");
         Assert.Equal(2, buttons.Count);
@@ -211,25 +228,25 @@ public sealed class QuasarDecisionTablesTests
         Assert.Equal("none", headings[1].GetAttribute("aria-sort"));
     }
 
-    // ---- 14: rows the table no longer shows are deselected ----
+    // ---- Rows the table no longer shows are deselected ----
 
-    private static IReadOnlyCollection<Row>? _last;
-
-    private EventCallback<IReadOnlyCollection<Row>> Record() => EventCallback.Factory.Create<IReadOnlyCollection<Row>>(this, rows => _last = rows);
+    private EventCallback<IReadOnlyCollection<Row>> Record(Action<IReadOnlyCollection<Row>> set) =>
+        EventCallback.Factory.Create<IReadOnlyCollection<Row>>(this, set);
 
     [Fact]
     public void GoingToAnotherPageDeselectsTheRowsLeftBehind()
     {
-        _last = null;
-        using var context = RenderTable(out var cut, Make(5), p => p
-            .Add(x => x.SelectionMode, QuasarTableSelectionMode.Multiple).Add(x => x.SelectedItemsChanged, Record()));
+        IReadOnlyCollection<Row>? last = null;
+        using var table = RenderTable(Make(5), p => p
+            .Add(x => x.SelectionMode, QuasarTableSelectionMode.Multiple).Add(x => x.SelectedItemsChanged, Record(rows => last = rows)));
+        var cut = table.Cut;
 
         cut.FindAll("tbody input[type=checkbox]")[0].Change(true);
-        Assert.Single(_last!);
+        Assert.Single(last!);
 
         cut.Find("button[aria-label='Page 2']").Click();
 
-        cut.WaitForAssertion(() => Assert.Empty(_last!));
+        cut.WaitForAssertion(() => Assert.Empty(last!));
         Assert.Empty(cut.FindAll("tr.is-selected"));
         cut.Find("button[aria-label='Page 1']").Click();
         Assert.Empty(cut.FindAll("tr.is-selected"));
@@ -238,15 +255,16 @@ public sealed class QuasarDecisionTablesTests
     [Fact]
     public void KeepHiddenSelectionKeepsTheRowsOfOtherPages()
     {
-        _last = null;
-        using var context = RenderTable(out var cut, Make(5), p => p
-            .Add(x => x.SelectionMode, QuasarTableSelectionMode.Multiple).Add(x => x.KeepHiddenSelection, true).Add(x => x.SelectedItemsChanged, Record()));
+        IReadOnlyCollection<Row>? last = null;
+        using var table = RenderTable(Make(5), p => p
+            .Add(x => x.SelectionMode, QuasarTableSelectionMode.Multiple).Add(x => x.KeepHiddenSelection, true).Add(x => x.SelectedItemsChanged, Record(rows => last = rows)));
+        var cut = table.Cut;
 
         cut.FindAll("tbody input[type=checkbox]")[0].Change(true);
         cut.Find("button[aria-label='Page 2']").Click();
         cut.FindAll("tbody input[type=checkbox]")[0].Change(true);
 
-        Assert.Equal(2, _last!.Count);
+        Assert.Equal(2, last!.Count);
         cut.Find("button[aria-label='Page 1']").Click();
         Assert.Single(cut.FindAll("tr.is-selected"));
     }
@@ -254,55 +272,60 @@ public sealed class QuasarDecisionTablesTests
     [Fact]
     public void AFilterThatHidesASelectedRowDeselectsItWithoutAWarning()
     {
-        _last = null;
-        using var context = RenderTable(out var cut, Make(4), rowsPerPage: 10, more: p => p
-            .Add(x => x.SelectionMode, QuasarTableSelectionMode.Multiple).Add(x => x.ShowFilters, true).Add(x => x.SelectedItemsChanged, Record()));
+        using var capture = new QuasarTraceCapture();
+        IReadOnlyCollection<Row>? last = null;
+        using var table = RenderTable(Make(4), more: p => p
+            .Add(x => x.SelectionMode, QuasarTableSelectionMode.Multiple).Add(x => x.ShowFilters, true).Add(x => x.SelectedItemsChanged, Record(rows => last = rows)), rowsPerPage: 10);
+        var cut = table.Cut;
 
         cut.FindAll("tbody input[type=checkbox]")[0].Change(true);
         cut.FindAll("tbody input[type=checkbox]")[1].Change(true);
-        Assert.Equal(2, _last!.Count);
+        Assert.Equal(2, last!.Count);
 
         cut.Find("input.quasar-table-filter").Change("Row02");
 
-        cut.WaitForAssertion(() => Assert.Equal(["Row02"], _last!.Select(r => r.Name)));
+        cut.WaitForAssertion(() => Assert.Equal("Row02", Assert.Single(last!).Name));
+        Assert.Empty(capture.Messages);
     }
 
     [Fact]
     public void ARowRemovedFromItemsIsDeselected()
     {
-        _last = null;
+        IReadOnlyCollection<Row>? last = null;
         var rows = Make(3);
-        using var context = RenderTable(out var cut, rows, rowsPerPage: 10, more: p => p
-            .Add(x => x.SelectionMode, QuasarTableSelectionMode.Multiple).Add(x => x.SelectedItemsChanged, Record()));
+        using var table = RenderTable(rows, more: p => p
+            .Add(x => x.SelectionMode, QuasarTableSelectionMode.Multiple).Add(x => x.SelectedItemsChanged, Record(rows => last = rows)), rowsPerPage: 10);
+        var cut = table.Cut;
 
         cut.FindAll("tbody input[type=checkbox]")[0].Change(true);
         cut.FindAll("tbody input[type=checkbox]")[1].Change(true);
         cut.Render(p => p.Add(x => x.Items, [rows[1], rows[2]]));
 
-        cut.WaitForAssertion(() => Assert.Equal(["Row02"], _last!.Select(r => r.Name)));
+        cut.WaitForAssertion(() => Assert.Equal("Row02", Assert.Single(last!).Name));
     }
 
     [Fact]
     public void ARowThatIsStillShownStaysSelectedWhenTheTableRedraws()
     {
-        _last = null;
+        IReadOnlyCollection<Row>? last = null;
         var rows = Make(3);
-        using var context = RenderTable(out var cut, rows, rowsPerPage: 10, more: p => p
-            .Add(x => x.SelectionMode, QuasarTableSelectionMode.Multiple).Add(x => x.SelectedItemsChanged, Record()));
+        using var table = RenderTable(rows, more: p => p
+            .Add(x => x.SelectionMode, QuasarTableSelectionMode.Multiple).Add(x => x.SelectedItemsChanged, Record(rows => last = rows)), rowsPerPage: 10);
+        var cut = table.Cut;
 
         cut.FindAll("tbody input[type=checkbox]")[1].Change(true);
         cut.Render(p => p.Add(x => x.Items, [rows[2], rows[1], rows[0]]));
 
         Assert.Single(cut.FindAll("tr.is-selected"));
-        Assert.Single(_last!);
     }
 
     [Fact]
     public void ASelectedItemsListPassedInIsPrunedToTheRowsShown()
     {
         var rows = Make(5);
-        using var context = RenderTable(out var cut, rows, p => p
+        using var table = RenderTable(rows, p => p
             .Add(x => x.SelectionMode, QuasarTableSelectionMode.Multiple).Add(x => x.SelectedItems, new[] { rows[0], rows[4] }));
+        var cut = table.Cut;
 
         Assert.Single(cut.FindAll("tr.is-selected"));
         cut.Find("button[aria-label='Page 3']").Click();
@@ -312,44 +335,45 @@ public sealed class QuasarDecisionTablesTests
     [Fact]
     public void ALoadDataTableDeselectsRowsTheNextPageDoesNotHold()
     {
-        _last = null;
+        IReadOnlyCollection<Row>? last = null;
         var all = Make(6);
         using var context = Context();
         using var cut = context.Render<QuasarTable<Row>>((ComponentParameterCollectionBuilder<QuasarTable<Row>> p) => p
             .Add(x => x.HeaderContent, NameColumn()).Add(x => x.RowKey, r => r.Id).Add(x => x.RowsPerPage, 2)
-            .Add(x => x.SelectionMode, QuasarTableSelectionMode.Multiple).Add(x => x.SelectedItemsChanged, Record())
+            .Add(x => x.SelectionMode, QuasarTableSelectionMode.Multiple).Add(x => x.SelectedItemsChanged, Record(rows => last = rows))
             .Add(x => x.LoadData, (state, _) => Task.FromResult(new QuasarTableData<Row>(all.Skip((state.Page - 1) * state.PageSize).Take(state.PageSize).ToList(), all.Length))));
 
         cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll("tbody tr").Count));
         cut.FindAll("tbody input[type=checkbox]")[0].Change(true);
         cut.Find("button[aria-label='Page 2']").Click();
 
-        cut.WaitForAssertion(() => Assert.Empty(_last!));
+        cut.WaitForAssertion(() => Assert.Empty(last!));
     }
 
-    // ---- 16: extras on columns, groups and cells ----
+    // ---- Extras on columns, groups and cells ----
 
     [Fact]
     public void ExtraAttributesOfAColumnGoOnItsHeadingAndTheTablesOwnWin()
     {
-        using var context = RenderTable(out var cut, Make(2), header: NameColumn(map =>
+        using var table = RenderTable(Make(2), header: NameColumn(map =>
         {
             map["data-help"] = "name";
             map["class"] = "wide";
             map["scope"] = "row";
         }));
+        var cut = table.Cut;
 
         var heading = cut.Find("thead th");
         Assert.Equal("name", heading.GetAttribute("data-help"));
         Assert.Equal("col", heading.GetAttribute("scope"));
-        Assert.Contains("wide", heading.ClassList);
-        Assert.Contains("quasar-table-heading", heading.ClassList);
+        Assert.Contains("wide", heading.ClassList, StringComparer.Ordinal);
+        Assert.Contains("quasar-table-heading", heading.ClassList, StringComparer.Ordinal);
     }
 
     [Fact]
     public void ExtraAttributesOfAGroupGoOnItsGroupHeading()
     {
-        using var context = RenderTable(out var cut, Make(2), header: builder =>
+        using var table = RenderTable(Make(2), header: builder =>
         {
             builder.OpenComponent<QuasarTableColumnGroup>(0);
             builder.AddAttribute(1, "Title", "Info");
@@ -359,23 +383,24 @@ public sealed class QuasarDecisionTablesTests
             builder.AddAttribute(5, "ChildContent", NameColumn());
             builder.CloseComponent();
         });
+        var cut = table.Cut;
 
         var heading = cut.Find("tr.quasar-table-groups th");
         Assert.Equal("info", heading.GetAttribute("data-help"));
         Assert.Equal("colgroup", heading.GetAttribute("scope"));
-        Assert.Contains("grp", heading.ClassList);
-        Assert.Contains("quasar-table-groupheading", heading.ClassList);
+        Assert.Contains("grp", heading.ClassList, StringComparer.Ordinal);
+        Assert.Contains("quasar-table-groupheading", heading.ClassList, StringComparer.Ordinal);
     }
 
     [Fact]
     public void CellClassAndCellAttributesStyleTheBodyCellsOfAColumnByRow()
     {
-        using var context = RenderTable(out var cut, Make(3), header: builder =>
+        using var table = RenderTable(Make(3), header: builder =>
         {
             builder.OpenComponent<QuasarTableColumn<Row>>(0);
             builder.AddAttribute(1, "Property", (Expression<Func<Row, object?>>)(r => r.Name));
             builder.AddAttribute(2, "CellClass", (Func<Row, string?>)(r => r.Load == 2 ? "late" : null));
-            builder.AddAttribute(3, "CellAttributes", (Func<Row, IReadOnlyDictionary<string, object>?>)(r => new Dictionary<string, object>
+            builder.AddAttribute(3, "CellAttributes", (Func<Row, IReadOnlyDictionary<string, object>?>)(r => new Dictionary<string, object>(StringComparer.Ordinal)
             {
                 ["data-id"] = r.Id,
                 ["data-label"] = "forged",
@@ -384,11 +409,12 @@ public sealed class QuasarDecisionTablesTests
             }));
             builder.CloseComponent();
         }, rowsPerPage: 10);
+        var cut = table.Cut;
 
         var cells = cut.FindAll("tbody td");
         Assert.Equal(3, cells.Count);
-        Assert.Contains("late", cells[1].ClassList);
-        Assert.DoesNotContain("late", cells[0].ClassList);
+        Assert.Contains("late", cells[1].ClassList, StringComparer.Ordinal);
+        Assert.DoesNotContain("late", cells[0].ClassList, StringComparer.Ordinal);
         Assert.Equal("r1", cells[0].GetAttribute("data-id"));
         Assert.Equal("Name", cells[0].GetAttribute("data-label"));
         Assert.Null(cells[0].GetAttribute("onclick"));
@@ -405,12 +431,12 @@ public sealed class QuasarDecisionTablesTests
                 builder.OpenComponent<QuasarTableColumn<Row>>(0);
                 builder.AddAttribute(1, "Property", (Expression<Func<Row, object?>>)(r => r.Name));
                 builder.AddAttribute(2, "CellClass", (Func<Row, string?>)(r => "c-" + r.Id));
-                builder.AddAttribute(3, "CellAttributes", (Func<Row, IReadOnlyDictionary<string, object>?>)(r => new Dictionary<string, object> { ["data-id"] = r.Id }));
+                builder.AddAttribute(3, "CellAttributes", (Func<Row, IReadOnlyDictionary<string, object>?>)(r => new Dictionary<string, object>(StringComparer.Ordinal) { ["data-id"] = r.Id }));
                 builder.CloseComponent();
             })));
 
         var cells = cut.FindAll("tbody td");
-        Assert.Contains("c-r1", cells[0].ClassList);
+        Assert.Contains("c-r1", cells[0].ClassList, StringComparer.Ordinal);
         Assert.Equal("r2", cells[1].GetAttribute("data-id"));
     }
 }

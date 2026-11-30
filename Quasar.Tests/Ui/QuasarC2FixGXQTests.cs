@@ -15,9 +15,9 @@ using Xunit;
 namespace Quasar.Tests.Ui;
 
 /// <summary>
-/// Tests added by the round C2 test fixes (agent GXQ): the tests the C2 reviews found missing. A search row that waits for
+/// Tests for: a search row that waits for
 /// its delay, a toast action that cannot run twice, the tree's depth limit, the grid's export and copy defusing a formula,
-/// and a forged change on every locked field.
+/// and a forged change on each locked field control in the matrix below, including the multi-select's choice boxes.
 /// </summary>
 public sealed class QuasarC2FixGXQTests
 {
@@ -25,7 +25,7 @@ public sealed class QuasarC2FixGXQTests
 
     private sealed record Node(string Id, List<Node> Kids);
 
-    // ---- R5 L2: the searching row waits for its delay ----
+    // ---- The searching row waits for its delay ----
 
     [Fact]
     public async Task TheSearchingRowAppearsOnlyAfterItsDelayHasPassed()
@@ -130,7 +130,7 @@ public sealed class QuasarC2FixGXQTests
         Assert.Equal(1, Volatile.Read(ref runs));
     }
 
-    // ---- SY1 F1: the tree shows no more than 64 levels ----
+    // ---- The tree shows no more than 64 levels ----
 
     [Fact]
     public void ATreeOfUniqueKeysIsCutAtSixtyFourLevels()
@@ -156,7 +156,7 @@ public sealed class QuasarC2FixGXQTests
         Assert.Contains("level-63", cut.Markup, StringComparison.Ordinal);
     }
 
-    // ---- SY2 F1: the grid's export and copy defuse a cell that starts like a formula ----
+    // ---- The grid's export and copy defuse a cell that starts like a formula ----
 
     private static void FormulaHeader(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder)
     {
@@ -214,7 +214,7 @@ public sealed class QuasarC2FixGXQTests
         Assert.Equal("'=Title\n'=1+1\n'@cmd\nPlain\n", text);
     }
 
-    // ---- SY2 F2: a forged change on a locked field raises nothing ----
+    // ---- A forged change on a locked field raises nothing ----
 
     // Forges the events on the field's input the way a browser could and lets every pause that could still commit a recorded
     // edit pass. Every forged event is started, the fake clock is moved past the pauses, and only then is the event awaited
@@ -255,7 +255,7 @@ public sealed class QuasarC2FixGXQTests
 
             time.Advance(TimeSpan.FromSeconds(10));
             await QuasarFieldClock.SettleAsync(cut);
-            await forged.WaitAsync(QuasarTestWait.Gate, CancellationToken.None);
+            await forged.WaitAsync(QuasarTestWait.Gate, TimeProvider.System, CancellationToken.None);
         }
 
         time.Advance(TimeSpan.FromSeconds(10));
@@ -295,6 +295,23 @@ public sealed class QuasarC2FixGXQTests
     public Task ALockedCheckboxTakesNoForgedChange(bool disabled) =>
         AssertLockedAsync<QuasarCheckbox, bool>(disabled ? p => p.Disabled : p => p.ReadOnly, null,
             "input[type=checkbox]", new ChangeEventArgs { Value = true }, "onchange");
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task ALockedMultiSelectOptionTakesNoForgedChange(bool disabled) =>
+        AssertLockedAsync<QuasarMultiSelect<string>, IReadOnlyList<string>>(disabled ? p => p.Disabled : p => p.ReadOnly,
+            p => p.Add(x => x.Items, AlphaAndBravo).Add(x => x.Value, (IReadOnlyList<string>)Array.Empty<string>()),
+            ".quasar-multiselect-options input[type=checkbox]", new ChangeEventArgs { Value = true }, "onchange");
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task ALockedMultiSelectSelectAllTakesNoForgedChange(bool disabled) =>
+        AssertLockedAsync<QuasarMultiSelect<string>, IReadOnlyList<string>>(disabled ? p => p.Disabled : p => p.ReadOnly,
+            p => p.Add(x => x.Items, AlphaAndBravo).Add(x => x.Value, (IReadOnlyList<string>)Array.Empty<string>())
+                .Add(x => x.SelectAll, true),
+            ".quasar-multiselect-all input[type=checkbox]", new ChangeEventArgs { Value = true }, "onchange");
 
     [Theory]
     [InlineData(true)]
@@ -407,8 +424,10 @@ public sealed class QuasarC2FixGXQTests
         var values = 0;
         var states = 0;
         await using var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Loose;
         using var cut = context.Render<QuasarCheckbox>(p => p
             .Add(x => x.Disabled, true)
+            .Add(x => x.Indeterminate, true)
             .Add(x => x.ValueChanged, EventCallback.Factory.Create<bool>(this, _ => values++))
             .Add(x => x.IndeterminateChanged, EventCallback.Factory.Create<bool>(this, _ => states++)));
 
@@ -417,5 +436,25 @@ public sealed class QuasarC2FixGXQTests
 
         Assert.Equal(0, values);
         Assert.Equal(0, states);
+    }
+
+    // The control for the test above: the same mixed checkbox, unlocked, raises its value and clears the mixed state.
+    [Fact]
+    public async Task AnEnabledCheckboxWithAMixedStateRaisesItsValueAndClearsTheMixedStateFromAChange()
+    {
+        var values = 0;
+        var states = 0;
+        await using var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Loose;
+        using var cut = context.Render<QuasarCheckbox>(p => p
+            .Add(x => x.Indeterminate, true)
+            .Add(x => x.ValueChanged, EventCallback.Factory.Create<bool>(this, _ => values++))
+            .Add(x => x.IndeterminateChanged, EventCallback.Factory.Create<bool>(this, _ => states++)));
+
+        await QuasarServerGuardTests.ForgeAsync(context, cut, cut.Find("input[type=checkbox]"), "onchange", new ChangeEventArgs { Value = true });
+        await QuasarFieldClock.SettleAsync(cut);
+
+        Assert.Equal(1, values);
+        Assert.Equal(1, states);
     }
 }

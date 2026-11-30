@@ -7,7 +7,7 @@
    (or Enter in a form) does nothing, not even a submit. *@
 @if (Href is null)
 {
-    <button @attributes="AdditionalAttributes"
+    <button @attributes="ButtonAttributes"
             type="@TypeAttribute"
             class="@CssClass"
             disabled="@Disabled"
@@ -22,7 +22,7 @@ else if (IsNavigable)
 {
     @* The address is the checked Href, never one passed as an extra attribute. A target passed as an extra attribute is read
        by LinkTarget, so it also gets the rel that keeps the opened page away from this one. *@
-    <a @attributes="AdditionalAttributes"
+    <a @attributes="LinkAttributes"
        class="@CssClass"
        href="@Href"
        @onclick="ClickHandler"
@@ -104,9 +104,26 @@ else
     [Parameter(CaptureUnmatchedValues = true)]
     public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
 
+    // The extra attributes of a button: without the names the button draws itself (any letter case), so a page's Type or
+    // DISABLED cannot replace the control's own.
+    private static readonly string[] ButtonOwned = ["type", "class", "disabled", "aria-disabled", "aria-busy"];
+
+    private IReadOnlyDictionary<string, object>? ButtonAttributes => QuasarAttributes.WithoutNames(AdditionalAttributes, ButtonOwned);
+
+    // The extra attributes of a link that can be followed: without a href, so one passed there cannot replace the checked
+    // Href, and without the names the link draws itself. The same rule as the disabled link, and for any letter case: Blazor
+    // removes only a same-case duplicate, and the browser applies the later value of a differently-cased one on a later render.
+    private static readonly string[] LinkOwned = ["class", "target", "rel"];
+
+    private IReadOnlyDictionary<string, object>? LinkAttributes =>
+        QuasarAttributes.WithoutHref(QuasarAttributes.WithoutNames(AdditionalAttributes, LinkOwned));
+
     // The extra attributes of a link that cannot be followed: without an address, so one passed there cannot give it something
-    // to follow. Its own role, aria-disabled and aria-busy are drawn after the extras and so win.
-    private IReadOnlyDictionary<string, object>? DisabledLinkAttributes => QuasarAttributes.WithoutHref(AdditionalAttributes);
+    // to follow, and without the names it draws itself.
+    private static readonly string[] DisabledLinkOwned = ["class", "role", "aria-disabled", "aria-busy"];
+
+    private IReadOnlyDictionary<string, object>? DisabledLinkAttributes =>
+        QuasarAttributes.WithoutHref(QuasarAttributes.WithoutNames(AdditionalAttributes, DisabledLinkOwned));
 
     // The target the link really gets: the parameter, or else a target passed as an extra attribute.
     private string? LinkTarget => !string.IsNullOrEmpty(Target) ? Target : QuasarAttributes.Text(AdditionalAttributes, "target");
@@ -176,7 +193,10 @@ else
         }
     }
 
-    private RenderFragment Inner => @<text>
+    // Created once: the fragment reads the parameters when it runs, so one delegate serves every render.
+    private RenderFragment? _inner;
+
+    private RenderFragment Inner => _inner ??= @<text>
         @if (Loading)
         {
             <span class="quasar-button-spinner" aria-hidden="true"></span>

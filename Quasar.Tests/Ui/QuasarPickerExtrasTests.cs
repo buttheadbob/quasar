@@ -202,6 +202,13 @@ public sealed class QuasarPickerExtrasTests
         Assert.True(cut.Instance.IsValid);
         Assert.DoesNotContain("Choose dates", cut.Markup, StringComparison.Ordinal);
 
+        // A range that ends on a Sunday fails with the message, although its start is a weekday.
+        cut.Render(p => p.Add(x => x.Value, new QuasarDateRange(new DateOnly(2026, 3, 9), new DateOnly(2026, 3, 15))));
+        await cut.InvokeAsync(() => cut.Instance.ValidateAsync());
+
+        Assert.False(cut.Instance.IsValid);
+        Assert.Contains("Choose dates that are available.", cut.Markup, StringComparison.Ordinal);
+
         // A range that starts on a Sunday fails with the message.
         cut.Render(p => p.Add(x => x.Value, new QuasarDateRange(new DateOnly(2026, 3, 8), new DateOnly(2026, 3, 11))));
         await cut.InvokeAsync(() => cut.Instance.ValidateAsync());

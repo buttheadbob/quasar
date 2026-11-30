@@ -215,7 +215,7 @@ public sealed class ClusterReconcilerTests : IDisposable
         Assert.DoesNotContain(messages, message => message.StartsWith("All managed"));
     }
 
-    // SE-2011: a start that never served left the Gateway running in Bootstrapping. Goal Off waits for a drain that
+    // A start that never served left the Gateway running in Bootstrapping. Goal Off waits for a drain that
     // never comes, so the Host kept its goal On and respawned the Gateway the operator killed, and the restore's
     // activation refused ("Gateway must be verifiably stopped before activation"). The restore now stops it first.
     [Theory]

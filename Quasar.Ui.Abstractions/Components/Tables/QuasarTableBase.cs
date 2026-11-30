@@ -600,6 +600,26 @@ public abstract class QuasarTableBase<T> : ComponentBase, IDisposable
 
         SyncSelectionFromParameter();
 
+        // What the mode cannot show is dropped: None keeps no selection, and Single keeps the first row. A page that
+        // changes the mode after rows were selected, or passes several rows to a Single table, hears about it through
+        // SelectedItemsChanged (raised after this pass, as the table is still taking parameters).
+        var prunedByMode = false;
+        if (SelectionMode == QuasarTableSelectionMode.None && _selected.Count > 0)
+        {
+            _selected.Clear();
+            prunedByMode = true;
+        }
+        else if (SelectionMode == QuasarTableSelectionMode.Single && _selected.Count > 1)
+        {
+            var kept = _selected.First();
+            _selected.Clear();
+            _selected[kept.Key] = kept.Value;
+            prunedByMode = true;
+        }
+
+        if (prunedByMode)
+            RaisePrunedSelection();
+
         // A new RowsPerPage from the page replaces the size the user picked. The page sending back the size this table just
         // reported (@bind-RowsPerPage) is not a new request: the pick and the page's own value stay as they were.
         if (RowsPerPage != _seenRowsPerPage)
@@ -637,7 +657,17 @@ public abstract class QuasarTableBase<T> : ComponentBase, IDisposable
             if (LocalPassStillHolds(rows))
             {
                 OnDataApplied();
-                if (_selectionApplied && PruneHiddenSelection())
+
+                // Rows that came back as new objects are checked against the selection as a full pass would: a selected row
+                // that is no longer shown is deselected, and one that is still shown is replaced by its new object.
+                var replaced = _objectsReplaced;
+                _objectsReplaced = false;
+
+                // The page's selection is checked once, in the pass that read it: a later render of the page that changes
+                // nothing keeps the selection as it is.
+                var checkSelection = replaced || _selectionApplied;
+                _selectionApplied = false;
+                if (checkSelection && PruneHiddenSelection())
                     RaisePrunedSelection();
             }
             else
@@ -654,7 +684,10 @@ public abstract class QuasarTableBase<T> : ComponentBase, IDisposable
 
     private (bool, bool, bool, string?, bool) _headingParameters;
 
-    /// <summary>Reloads the current page, optionally returning to the first page.</summary>
+    /// <summary>
+    /// Reloads the current page, optionally returning to the first page. Call it from the component's own context (for
+    /// example inside <c language="csharp">InvokeAsync</c> in the page): it loads the rows and re-renders the table.
+    /// </summary>
     public Task ReloadAsync(bool resetPage = false)
     {
         if (resetPage)
@@ -880,6 +913,19 @@ public abstract class QuasarTableBase<T> : ComponentBase, IDisposable
     internal bool IsSelected(T item) =>
         SelectionMode != QuasarTableSelectionMode.None && SelectionKeyOf(item) is { } key && _selected.ContainsKey(key);
 
+    // The same, for a row whose RowKey text the caller already has (RawKeyOf), so a render asks RowKey once for each row.
+    internal bool IsSelected(T item, string? rawKey)
+    {
+        if (SelectionMode == QuasarTableSelectionMode.None || item is null)
+            return false;
+
+        object? key = RowKey is null ? item : rawKey;
+        return key is not null && _selected.ContainsKey(key);
+    }
+
+    // What RowKey gives for a row: null without RowKey, for a null row, or when RowKey gave null.
+    internal string? RawKeyOf(T item) => RowKey is null || item is null ? null : RowKey(item);
+
     // A row with no key (RowKey gave null, or a null row without RowKey) cannot be selected: it has nothing to be found by.
     internal object? SelectionKeyOf(T item)
     {
@@ -934,11 +980,22 @@ public abstract class QuasarTableBase<T> : ComponentBase, IDisposable
                 combined[name] = value;
         }
 
-        combined[RowClickEventName] = RowClickHandler(item, key);
+        // The row's click handler as the object the attribute list holds. A row with a usable key keeps one box while it is
+        // drawn, so a table of many rows boxes no handler on each render.
+        if (key is string text)
+        {
+            var handlers = HandlersFor(text);
+            var boxed = handlers.ClickBoxed ??= RowClickHandler(item, text);
+            combined[RowClickEventName] = boxed;
+        }
+        else
+        {
+            combined[RowClickEventName] = RowClickHandler(item, null);
+        }
 
         // The row's own handler ends the event there, so a table drawn inside a cell of this row does not also raise
         // this row's OnRowClick. This is the attribute that @onclick:stopPropagation writes for a click.
-        combined[RowClickStopName] = true;
+        combined[RowClickStopName] = QuasarTableStatics.BoxedTrue;
         return combined;
     }
 
@@ -1073,6 +1130,12 @@ public abstract class QuasarTableBase<T> : ComponentBase, IDisposable
             return count == selectable ? "all" : "mixed";
         }
     }
+
+    // The select-all state a render drew, kept for the sync that follows that render, so the rows are walked once for both.
+    private string? _drawnPageSelection;
+
+    // The state to draw now. It is remembered for OnAfterRenderAsync, which pushes it to the checkbox.
+    internal string DrawnPageSelectionState => _drawnPageSelection = PageSelectionState;
 
     internal Task SelectRowAsync(T item, bool selected)
     {
@@ -1262,6 +1325,29 @@ public abstract class QuasarTableBase<T> : ComponentBase, IDisposable
             StateHasChanged();
         }
 
+        if (_sortSelectorChanged)
+        {
+            _sortSelectorChanged = false;
+            if (LoadData is null)
+            {
+                var rows = LocalRows();
+                if (!LocalPassStillHolds(rows))
+                {
+                    ApplyLocal(rows);
+                    StateHasChanged();
+                }
+            }
+        }
+
+        // Rows with no way to draw their cells: no RowTemplate, and not every column has a cell. The columns register after the
+        // table's first draw, so this is asked once they have; a draw before that would call a table with property columns empty.
+        // A table that lists the records across has its own warning for this.
+        if (!Sideways && _items.Count > 0 && RowTemplate is null && !OwnsColumns && Warnings.Claim("no-cells"))
+        {
+            Warnings.Warning(
+                "Quasar " + Warnings.Category + ": the table has rows but nothing draws their cells, so its body is empty. Give the table a RowTemplate, or give every column a Property, CellText or CellTemplate.");
+        }
+
         if (_focusColumnId is { } focusId)
         {
             _focusColumnId = null;
@@ -1282,10 +1368,12 @@ public abstract class QuasarTableBase<T> : ComponentBase, IDisposable
         if (SelectionMode != QuasarTableSelectionMode.Multiple || Virtualized || (HeaderContent is null && !Sideways))
         {
             _syncedSelectAll = null;
+            _drawnPageSelection = null;
         }
         else
         {
-            var state = PageSelectionState;
+            var state = _drawnPageSelection ?? PageSelectionState;
+            _drawnPageSelection = null;
             if (!string.Equals(state, _syncedSelectAll, StringComparison.Ordinal))
             {
                 try
@@ -1349,6 +1437,8 @@ public abstract class QuasarTableBase<T> : ComponentBase, IDisposable
     /// Moves the column with this title one place earlier (-1) or later (1), past any column that is hidden. When columns
     /// in different <see cref="QuasarTableColumnGroup"/> elements share a title, name one with the group's title in front,
     /// as the column menu shows it, for example "CPU › Max".
+    /// Call it from the component's own context (for example inside <c language="csharp">InvokeAsync</c> in the page), as
+    /// it changes the table and re-renders it.
     /// </summary>
     public Task MoveColumnAsync(string title, int delta) =>
         MoveColumnCoreAsync(ViewNameOf(title) ?? title, delta, fromMenu: false);
@@ -1520,8 +1610,18 @@ public abstract class QuasarTableBase<T> : ComponentBase, IDisposable
         if (_sorters.TryGetValue(key, out var existing) && !ReferenceEquals(existing.Owner, owner))
             WarnWhenKeyIsShared(key);
 
+        // A new selector for the key the rows are ordered by is read by the pass that follows this render, because the pass of
+        // this render read the old one (the column takes its parameters after the table has set its own).
+        if (_sorters.TryGetValue(key, out var previous) && ReferenceEquals(previous.Owner, owner) && !Equals(previous.Selector, selector)
+            && (string.Equals(_sortKey, key, StringComparison.Ordinal) || _thenBy.Exists(entry => string.Equals(entry.Key, key, StringComparison.Ordinal))))
+        {
+            _sortSelectorChanged = true;
+        }
+
         _sorters[key] = new SortRegistration(owner, selector);
     }
+
+    private bool _sortSelectorChanged;
 
     /// <summary>
     /// Withdraws <paramref name="owner"/>'s registration of <paramref name="key"/>. When the active sort uses that key and
@@ -1637,7 +1737,7 @@ public abstract class QuasarTableBase<T> : ComponentBase, IDisposable
     }
 
     // The row listens for the quasarrowclick event that quasar-ui.js raises for a click that did not start in an
-    // interactive element of the row, not for the raw click.
+    // interactive element of the row, not for the raw click. The tests call this form for a row without a key.
     internal EventCallback<EventArgs> RowClickHandler(T item) => RowClickHandler(item, null);
 
     // A row with a usable key (the text KeyOf gave) keeps one handler for as long as it is drawn, and the handler finds the row by
@@ -1663,6 +1763,9 @@ public abstract class QuasarTableBase<T> : ComponentBase, IDisposable
     {
         internal int Pass;
         internal EventCallback<EventArgs>? Click;
+
+        // The same handler as Click, boxed once for the attribute list the row is drawn from.
+        internal object? ClickBoxed;
         internal EventCallback<DragEventArgs>? DragStart;
         internal EventCallback<DragEventArgs>? Drop;
     }
@@ -1784,11 +1887,22 @@ public abstract class QuasarTableBase<T> : ComponentBase, IDisposable
             RaisePrunedSelection();
     }
 
+    // The rows a load returned. A load that returns no list is a mistake in the page: it is written to the log and shown as no rows,
+    // not thrown while drawing.
+    internal IReadOnlyList<T> RowsOf(QuasarTableData<T> data)
+    {
+        if (data.Items is null && Warnings.Claim("load-items"))
+            Warnings.Warning($"Quasar {Warnings.Category}: LoadData returned no list of rows, so the table shows none. Return an empty list for an empty page.");
+
+        return data.Items ?? [];
+    }
+
     // The in-memory rows as a list, read once per pass: a list as it is, any other sequence copied.
     private IReadOnlyList<T> LocalRows() => Items as IReadOnlyList<T> ?? (Items is null ? [] : Items.ToList());
 
-    // One thing the in-memory rows are filtered or ordered by: a filter (Needle set), the group or a sort key (Order set).
-    private readonly record struct LocalRule(Func<T, object?> Read, string? Needle, IComparer<object?>? Order);
+    // One thing the in-memory rows are filtered or ordered by: a filter (Needle set) or the group or a sort key (Order set).
+    // The filter text is read once here, so matching a row cuts no text and parses no rule for each row.
+    private readonly record struct LocalRule(Func<T, object?> Read, string? Needle, IComparer<object?>? Order, QuasarTableFilter.Rule Filter = default);
 
     // What the last pass over in-memory rows worked from: the rows, its rules (as a list of plain values), the value every
     // rule read from every row, and the page. A later render of the page that changes none of them keeps the result.
@@ -1803,30 +1917,23 @@ public abstract class QuasarTableBase<T> : ComponentBase, IDisposable
     private readonly List<LocalRule> _ruleScratch = [];
     private readonly List<object?> _signatureScratch = [];
     private object?[] _readScratch = [];
-    private List<object?> _localSignature = [];
+    private readonly List<object?> _localSignature = [];
     private int _localPage;
     private int _localPageSize;
     private bool _localVirtualized;
 
     // The rules of a pass: the filters first, then the group, then the sort and its tie-breakers, which is the order the
     // rows were always filtered and sorted in. The signature lists what each rule is, without its delegate.
-    private List<LocalRule> LocalRules(List<object?> signature)
-    {
-        var rules = new List<LocalRule>();
-        FillLocalRules(rules, signature);
-        return rules;
-    }
-
-    // The same, into lists the caller gives, so the check that runs on every render of the page allocates none: the filter and the
-    // group are handed on as the delegates they already are (a Func returning string is a Func returning object), and the sort is a
-    // method, not a local function that would capture the lists.
+    // The lists the caller gives are filled, so neither a pass nor the check that runs on every render of the page
+    // allocates them: the filter and the group are handed on as the delegates they already are (a Func returning string is
+    // a Func returning object), and the sort is a method, not a local function that would capture the lists.
     private void FillLocalRules(List<LocalRule> rules, List<object?> signature)
     {
         foreach (var (key, needle) in _filters)
         {
             if (FindColumn(key)?.FilterBy is { } filterBy)
             {
-                rules.Add(new LocalRule(filterBy, needle, null));
+                rules.Add(new LocalRule(filterBy, needle, null, QuasarTableFilter.Rule.Parse(needle)));
                 signature.Add("filter");
                 signature.Add(key);
                 signature.Add(needle);
@@ -1863,11 +1970,8 @@ public abstract class QuasarTableBase<T> : ComponentBase, IDisposable
         rules.Add(new LocalRule(selector, null, descending ? QuasarNullsLastComparer.Descending : QuasarNullsLastComparer.Ascending));
         signature.Add("sort");
         signature.Add(key);
-        signature.Add(descending ? BoxedTrue : BoxedFalse);
+        signature.Add(descending ? QuasarTableStatics.BoxedTrue : QuasarTableStatics.BoxedFalse);
     }
-
-    private static readonly object BoxedTrue = true;
-    private static readonly object BoxedFalse = false;
 
     // Reads the value of every rule for one row, and says whether the row passes the filters. A row that fails a filter is
     // read no further, as before.
@@ -1885,7 +1989,7 @@ public abstract class QuasarTableBase<T> : ComponentBase, IDisposable
             var rule = rules[index];
             var value = rule.Read(item);
             into[index] = value;
-            if (rule.Needle is { } needle && !QuasarTableFilter.Matches(value as string, needle))
+            if (rule.Needle is not null && !QuasarTableFilter.Matches(value as string, rule.Filter))
                 passed = false;
         }
 
@@ -1910,8 +2014,12 @@ public abstract class QuasarTableBase<T> : ComponentBase, IDisposable
 
     private void ApplyLocalCore(IReadOnlyList<T> rows)
     {
-        var signature = new List<object?>();
-        var rules = LocalRules(signature);
+        // The check that runs on every render of the page fills the same lists, so a pass here allocates no new ones.
+        var signature = _signatureScratch;
+        var rules = _ruleScratch;
+        signature.Clear();
+        rules.Clear();
+        FillLocalRules(rules, signature);
         IReadOnlyList<T> shown;
         if (rules.Count == 0)
         {
@@ -1946,7 +2054,9 @@ public abstract class QuasarTableBase<T> : ComponentBase, IDisposable
             _localOrder = [.. kept];
         }
 
-        _localSignature = signature;
+        // What this pass worked from, in a list the table owns: it is read by the check on the next render.
+        _localSignature.Clear();
+        _localSignature.AddRange(signature);
         _totalItems = shown.Count;
         _page = ClampPage(_page);
         _items = Slice(shown);
@@ -2033,7 +2143,11 @@ public abstract class QuasarTableBase<T> : ComponentBase, IDisposable
             page.Add(rows[_localOrder[position]]);
 
         _items = page;
+        _objectsReplaced = true;
     }
+
+    // Set when the last check that kept its result put new row objects in place, so the selection is checked against them.
+    private bool _objectsReplaced;
 
     // The filters as they are now, resolved to the columns once, so a pass over thousands of rows does not search the columns for each row.
     internal Func<T, bool> FilterPredicate()
@@ -2132,7 +2246,7 @@ public abstract class QuasarTableBase<T> : ComponentBase, IDisposable
                 return;
 
             // The total is the server's word: a negative one counts as none.
-            _items = data.Items;
+            _items = RowsOf(data);
             _totalItems = Math.Max(0, data.TotalItems);
             OnDataApplied();
             _selectionApplied = false;

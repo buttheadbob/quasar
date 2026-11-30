@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Quasar.Tests.Ui;
 
-// Fixes after the deep review (stage 2) for the kit's internals and patterns (fix agent DR-B2).
+// Regression tests for the kit's internals and patterns.
 public sealed class QuasarDRFixB2Tests
 {
     private sealed class Row
@@ -18,7 +18,7 @@ public sealed class QuasarDRFixB2Tests
         public double Ratio { get; set; }
     }
 
-    // ---- B2-F1: a null list or key fails at the call, with a message that names the cause ----
+    // ---- A null list or key fails at the call, with a message that names the cause ----
 
     [Fact]
     public void AStableRowsWithoutAKeyFunctionThrowsAtTheConstructor() =>
@@ -38,7 +38,7 @@ public sealed class QuasarDRFixB2Tests
         Assert.Contains("row 1", error.Message, StringComparison.Ordinal);
     }
 
-    // ---- B2-F11: NaN and infinity do not make a row count as changed ----
+    // ---- NaN and infinity do not make a row count as changed ----
 
     [Fact]
     public void ARowHoldingNaNOrInfinityKeepsItsInstance()
@@ -63,7 +63,7 @@ public sealed class QuasarDRFixB2Tests
         Assert.NotSame(first[0], second[0]);
     }
 
-    // ---- B2-F2, B2-F3: the timeline is a list for every screen reader and says the state of a tone ----
+    // ---- The timeline is a list for every screen reader and says the state of a tone ----
 
     [Fact]
     public void ATimelineDrawsRoleListAndKeepsItsOwnRoleAndNameOverExtraAttributes()
@@ -119,7 +119,7 @@ public sealed class QuasarDRFixB2Tests
         Assert.Empty(cut.FindAll(".quasar-sr-only"));
     }
 
-    // ---- B2-F5: a total that decimal cannot hold is still not shown as 0 ----
+    // ---- A total that decimal cannot hold is still not shown as 0 ----
 
     [Fact]
     public void ATotalOfTinyDoublesIsNotZero()
@@ -141,7 +141,7 @@ public sealed class QuasarDRFixB2Tests
         Assert.Equal(0d, QuasarAggregates.Compute(rows, value => value, QuasarAggregate.Sum));
     }
 
-    // ---- B2-F6: text in a minimum or maximum compares the way the column sorts, whatever the browser's string rule ----
+    // ---- Text in a minimum or maximum compares the way the column sorts, whatever the browser's string rule ----
 
     [Fact]
     public void AMinimumOfTextIgnoresCaseLikeTheColumnSort()
@@ -162,7 +162,7 @@ public sealed class QuasarDRFixB2Tests
         }
     }
 
-    // ---- B2-F7: a size is plain ASCII with calc() as the only function ----
+    // ---- A size is plain ASCII with calc() as the only function ----
 
     [Theory]
     [InlineData("calc(1px + log2(3px))")]
@@ -181,7 +181,7 @@ public sealed class QuasarDRFixB2Tests
     public void APlainSizeIsStillAccepted(string size) =>
         Assert.Equal(size, QuasarCssLength.Sanitize(size));
 
-    // ---- B2-F8: a file name Windows reserves is not handed to the browser as it is ----
+    // ---- A file name Windows reserves is not handed to the browser as it is ----
 
     [Theory]
     [InlineData("CON", "_CON.csv")]
@@ -198,7 +198,7 @@ public sealed class QuasarDRFixB2Tests
     public void AReservedDeviceNameGetsAnUnderscoreAndADotCsvNameBecomesExport(string requested, string expected) =>
         Assert.Equal(expected, QuasarCsv.FileName(requested));
 
-    // ---- B2-F9: the member cache still answers repeats from the first lookup ----
+    // ---- The member cache still answers repeats from the first lookup ----
 
     [Fact]
     public void TheSameColumnPropertyGivesTheSameAccessEachTime()
@@ -209,15 +209,15 @@ public sealed class QuasarDRFixB2Tests
         Assert.Same(first, second);
     }
 
-    // ---- B2-F10: a grid whose size script is missing says so once ----
+    // ---- A grid whose size script is missing says so once ----
 
     [Fact]
     public async Task AGridWhoseSizeScriptCannotStartWritesOneWarning()
     {
         using var capture = new QuasarTraceCapture();
         await using var context = new BunitContext();
-        context.JSInterop.SetupVoid("quasarUi.sizeObserve", _ => true).SetException(new JSException("quasarUi is not defined"));
-        context.JSInterop.SetupVoid("quasarUi.sizeStop", _ => true).SetVoidResult();
+        using var observeCall = context.JSInterop.SetupVoid("quasarUi.sizeObserve", _ => true).SetException(new JSException("quasarUi is not defined"));
+        using var stopCall = context.JSInterop.SetupVoid("quasarUi.sizeStop", _ => true).SetVoidResult();
 
         using var cut = context.Render<QuasarGrid>(p => p
             .Add(x => x.OnSizeChanged, EventCallback.Factory.Create<QuasarViewportSizeChange>(this, _ => { })));
@@ -231,8 +231,8 @@ public sealed class QuasarDRFixB2Tests
     public async Task TheSizeObserverKeepsWhyItFailedUntilItIsReset()
     {
         await using var context = new BunitContext();
-        context.JSInterop.SetupVoid("quasarUi.sizeObserve", _ => true).SetException(new JSException("missing"));
-        var observer = new QuasarSizeObserver(context.JSInterop.JSRuntime, (_, _, _, _) => Task.CompletedTask);
+        using var observeCall = context.JSInterop.SetupVoid("quasarUi.sizeObserve", _ => true).SetException(new JSException("missing"));
+        await using var observer = new QuasarSizeObserver(context.JSInterop.JSRuntime, (_, _, _, _) => Task.CompletedTask);
 
         await observer.ObserveAsync(default, false, false);
 

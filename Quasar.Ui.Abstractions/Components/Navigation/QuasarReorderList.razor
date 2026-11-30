@@ -9,6 +9,9 @@
         {
             var position = index;
             var item = Entries[index];
+            var name = NameOf(item);
+            var upLabel = QuasarText.Fill(MoveUpLabel, "Move {0} up", name);
+            var downLabel = QuasarText.Fill(MoveDownLabel, "Move {0} down", name);
             <li @key="KeyOf(item, position)"
                 class="quasar-reorder-item @(position == _dragging ? "is-dragging" : null) @(position == _over && position != _dragging ? "is-over" : null)"
                 data-quasar-reorder-item
@@ -26,8 +29,8 @@
                     <button type="button"
                             id="@ButtonId(position, Up)"
                             class="quasar-icon-button"
-                            title="@QuasarText.Fill(MoveUpLabel, "Move {0} up", NameOf(item))"
-                            aria-label="@QuasarText.Fill(MoveUpLabel, "Move {0} up", NameOf(item))"
+                            title="@upLabel"
+                            aria-label="@upLabel"
                             disabled="@(Disabled || position == 0)"
                             @onclick="() => MoveAsync(position, position - 1, item, Up)">
                         <QuasarIcon Icon="@QuasarIcons.ArrowUpward" />
@@ -35,8 +38,8 @@
                     <button type="button"
                             id="@ButtonId(position, Down)"
                             class="quasar-icon-button"
-                            title="@QuasarText.Fill(MoveDownLabel, "Move {0} down", NameOf(item))"
-                            aria-label="@QuasarText.Fill(MoveDownLabel, "Move {0} down", NameOf(item))"
+                            title="@downLabel"
+                            aria-label="@downLabel"
                             disabled="@(Disabled || position == Entries.Count - 1)"
                             @onclick="() => MoveAsync(position, position + 1, item, Down)">
                         <QuasarIcon Icon="@QuasarIcons.ArrowDownward" />
@@ -140,6 +143,7 @@
         }
 
         Entries = Items as IReadOnlyList<T> ?? Items?.ToList() ?? [];
+        AnnounceIfApplied();
 
         // Rows are matched by key, so two items with one key would swap or lose rows. Such keys are a mistake in the page's data:
         // the rows are matched by position instead, and the log says so (a throw while drawing would fail the page region the
@@ -147,13 +151,14 @@
         _keysUsable = true;
         if (ItemKey is not null)
         {
-            var seen = new HashSet<object>();
+            // Emptied again, so the check over every item costs no dictionary on each render of the page.
+            _seenKeys.Clear();
             var position = -1;
             foreach (var entry in Entries)
             {
                 position++;
                 var key = ItemKey(entry);
-                if (key is null || !seen.Add(key))
+                if (key is null || !_seenKeys.Add(key))
                 {
                     _keysUsable = false;
                     if (Warnings.Claim("key", key is null ? "null" : key as string ?? key.ToString() ?? string.Empty))
@@ -174,6 +179,15 @@
         // Focus goes back to the same button on the item's new row, or to the other one when the item
         // reached an end and that button is now disabled. A handler that awaits lets the list draw once in the old
         // order first; the button at the new position then belongs to another item, so focus waits for the item to arrive.
+        // The render that follows the handler is the last chance for a move to show: after it, an announcement that was not
+        // applied is dropped, so a later change cannot trigger it.
+        if (_announcementSettled)
+        {
+            _pendingAnnouncement = null;
+            _announcedItem = default;
+            _announcementSettled = false;
+        }
+
         if (_focusAfterRender is not { } target)
             return;
 
@@ -204,6 +218,9 @@
 
     private bool _keysUsable = true;
 
+    // The keys of the items checked, emptied at the start of each check so the check allocates none.
+    private readonly HashSet<object> _seenKeys = [];
+
 
     private string NameOf(T item) => ItemName?.Invoke(item) ?? item?.ToString() ?? "item";
 
@@ -231,6 +248,24 @@
             await MoveAsync(from, target, item, null);
     }
 
+    // A move is read out only when the list shows the item at its new place: a handler that did not apply the move leaves
+    // the list as it was, and nothing is announced.
+    private string? _pendingAnnouncement;
+    private T? _announcedItem;
+    private int _announcedPosition;
+    private bool _announcementSettled;
+
+    private void AnnounceIfApplied()
+    {
+        if (_pendingAnnouncement is null || _announcedPosition >= Entries.Count
+            || !EqualityComparer<T>.Default.Equals(Entries[_announcedPosition], _announcedItem))
+            return;
+
+        _announcement = _pendingAnnouncement;
+        _pendingAnnouncement = null;
+        _announcedItem = default;
+    }
+
     private async Task MoveAsync(int from, int to, T item, string? direction)
     {
         if (Disabled || from == to || from < 0 || to < 0 || from >= Entries.Count || to >= Entries.Count)
@@ -247,8 +282,13 @@
         _focusAfterRender = pending;
         try
         {
+            _pendingAnnouncement = announcement;
+            _announcedItem = item;
+            _announcedPosition = to;
+            _announcementSettled = false;
             await OnReorder.InvokeAsync(new QuasarReorderEventArgs(from, to));
-            _announcement = announcement;
+            _announcementSettled = true;
+            AnnounceIfApplied();
         }
         finally
         {

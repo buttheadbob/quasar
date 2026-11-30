@@ -12,7 +12,7 @@ using Xunit;
 namespace Quasar.Tests.Ui;
 
 /// <summary>
-/// Round-five fixes: a locked field resets the browser's text with one script call and no second render, nested disabled
+/// A locked field resets the browser's text with one script call and no second render, nested disabled
 /// submenus, buttons without OnClick send nothing, a toast action runs once and never for a gone toast, a rating, an inline
 /// notice and a stepper check what they allow when the click arrives.
 /// </summary>
@@ -118,8 +118,15 @@ public sealed class QuasarRoundFiveControlTests
         Assert.DoesNotContain("blazor:onclick", iconButton.Markup, StringComparison.Ordinal);
         Assert.DoesNotContain("blazor:onclick", item.Markup, StringComparison.Ordinal);
 
+        // The same render with OnClick draws the handler for each of the three, so the absences above are the missing parameter.
         button.Render(parameters => parameters.Add(p => p.OnClick, EventCallback.Factory.Create(this, () => { })));
         Assert.Contains("blazor:onclick", button.Markup, StringComparison.Ordinal);
+
+        iconButton.Render(parameters => parameters.Add(p => p.OnClick, EventCallback.Factory.Create(this, () => { })));
+        Assert.Contains("blazor:onclick", iconButton.Markup, StringComparison.Ordinal);
+
+        item.Render(parameters => parameters.Add(p => p.OnClick, EventCallback.Factory.Create(this, () => { })));
+        Assert.Contains("blazor:onclick", item.Markup, StringComparison.Ordinal);
     }
 
     [Fact]

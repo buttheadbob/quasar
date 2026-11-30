@@ -14,26 +14,14 @@ using Xunit;
 
 namespace Quasar.Tests.Ui;
 
-/// <summary>The user's decisions of 2026-11-29 for the controls, the host and the testing package (decisions 1, 3, 5, 7, 10, 11, 12).</summary>
+/// <summary>Tests of the controls, the host and the testing package.</summary>
 public sealed class QuasarDecisionControlsTests
 {
-    private sealed class ListLogger : ILogger<QuasarDialogService>
-    {
-        public List<(LogLevel Level, string Text)> Entries { get; } = [];
-
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-            Entries.Add((logLevel, formatter(state, exception)));
-    }
-
     private sealed class Body : ComponentBase;
 
     private static QuasarTabItem Tab() => new("a", "General", builder => { });
 
-    // ---- Decision 3: the value types live in Quasar.Ui ----
+    // ---- The value types live in Quasar.Ui ----
 
     [Fact]
     public void TheValueTypesAreInTheQuasarUiNamespace()
@@ -45,7 +33,7 @@ public sealed class QuasarDecisionControlsTests
         Assert.Equal("Quasar.Ui.Components", typeof(QuasarProgress).Namespace);
     }
 
-    // ---- Decision 1: Label on QuasarTabs and QuasarSkeleton ----
+    // ---- Label on QuasarTabs and QuasarSkeleton ----
 
     [Fact]
     public void ATabsLabelNamesTheTabList()
@@ -75,7 +63,7 @@ public sealed class QuasarDecisionControlsTests
 
         var status = cut.Find("[role=status]");
         Assert.Equal("Loading players", status.TextContent);
-        Assert.Contains("quasar-sr-only", status.ClassList);
+        Assert.Contains("quasar-sr-only", status.ClassList, StringComparer.Ordinal);
         Assert.Equal("true", cut.Find(".quasar-skeleton").GetAttribute("aria-hidden"));
     }
 
@@ -109,12 +97,12 @@ public sealed class QuasarDecisionControlsTests
         Assert.Equal("Loading", cut.Find("[role=status]").TextContent);
     }
 
-    // ---- Decision 5: QuasarChip.ReadOnly ----
+    // ---- QuasarChip.ReadOnly ----
 
     [Fact]
     public async Task AReadOnlyChipIsFocusableShowsItsStateAndDoesNothing()
     {
-        using var context = new BunitContext();
+        await using var context = new BunitContext();
         var clicks = 0;
         var closes = 0;
         using var cut = context.Render<QuasarChip>(p => p
@@ -142,7 +130,7 @@ public sealed class QuasarDecisionControlsTests
     [Fact]
     public async Task AChipThatIsNotReadOnlyStillActs()
     {
-        using var context = new BunitContext();
+        await using var context = new BunitContext();
         var clicks = 0;
         using var cut = context.Render<QuasarChip>(p => p
             .Add(x => x.OnClick, EventCallback.Factory.Create(this, () => clicks++))
@@ -157,7 +145,7 @@ public sealed class QuasarDecisionControlsTests
     [Fact]
     public async Task AReadOnlyChipGroupDrawsFocusableChipsAndKeepsTheValue()
     {
-        using var context = new BunitContext();
+        await using var context = new BunitContext();
         var items = new[] { new QuasarOption<string>("a", "Alpha"), new QuasarOption<string>("b", "Beta") };
         IReadOnlyList<string> value = ["a"];
         using var cut = context.Render<QuasarChipGroup<string>>(p => p
@@ -192,7 +180,7 @@ public sealed class QuasarDecisionControlsTests
         Assert.True(cut.Find(".quasar-chip-action").HasAttribute("disabled"));
     }
 
-    // ---- Decision 10: inline notice icon and severity word ----
+    // ---- Inline notice icon and severity word ----
 
     [Theory]
     [InlineData(QuasarSeverity.Info, "Information: ")]
@@ -246,7 +234,7 @@ public sealed class QuasarDecisionControlsTests
             .AddChildContent("Text"));
 
         Assert.Empty(cut.FindAll(".quasar-notice-icon"));
-        Assert.NotEqual("group", cut.Find(".quasar-notice").GetAttribute("role"));
+        Assert.Equal("status", cut.Find(".quasar-notice").GetAttribute("role"));
     }
 
     [Fact]
@@ -268,7 +256,7 @@ public sealed class QuasarDecisionControlsTests
         Assert.Equal(own.Find(".quasar-notice-icon").InnerHtml, both.Find(".quasar-notice-icon").InnerHtml);
     }
 
-    // ---- Decision 11: no tooltip that repeats the value text ----
+    // ---- No tooltip that repeats the value text ----
 
     [Fact]
     public void AProgressValueTextIsNeverAlsoATitle()
@@ -299,12 +287,12 @@ public sealed class QuasarDecisionControlsTests
         Assert.Equal("Page tip", cut.Find("progress").GetAttribute("title"));
     }
 
-    // ---- Decision 12: a message box with no dialog host ----
+    // ---- A message box with no dialog host ----
 
     [Fact]
     public async Task AMessageBoxWithNoHostCompletesAsCancelledAndLogsAWarning()
     {
-        var logger = new ListLogger();
+        var logger = new ListLogger<QuasarDialogService>();
         using var service = new QuasarDialogService(null, logger);
 
         var answer = await service.ShowMessageBoxAsync("Sure?", "Delete it?").WaitAsync(TimeSpan.FromSeconds(5));
@@ -327,7 +315,7 @@ public sealed class QuasarDecisionControlsTests
     [Fact]
     public async Task AMessageBoxWithAHostIsShownAndLogsNothing()
     {
-        var logger = new ListLogger();
+        var logger = new ListLogger<QuasarDialogService>();
         using var service = new QuasarDialogService(null, logger);
         service.HostMounted();
 
@@ -358,7 +346,7 @@ public sealed class QuasarDecisionControlsTests
         await Assert.ThrowsAsync<ArgumentException>(() => service.ShowMessageBoxAsync(" ", "x"));
     }
 
-    // ---- Decision 7: QuasarRecordedDialog records the button texts ----
+    // ---- QuasarRecordedDialog records the button texts ----
 
     [Fact]
     public async Task ARecordedMessageBoxHasItsButtonTexts()
@@ -415,7 +403,7 @@ public sealed class QuasarDecisionControlsTests
         context.Services.Replace(ServiceDescriptor.Singleton(service));
         context.Services.Replace(ServiceDescriptor.Singleton<IQuasarToastService>(service));
 
-        var cut = context.Render<QuasarToastItem>(parameters => parameters.Add(p => p.Toast, toast));
+        using var cut = context.Render<QuasarToastItem>(parameters => parameters.Add(p => p.Toast, toast));
 
         Assert.Equal("Disk is full", cut.Find(".quasar-toast-message").TextContent);
         Assert.Equal("Error: ", cut.Find(".quasar-sr-only").TextContent);

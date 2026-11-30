@@ -1,8 +1,8 @@
 @namespace Quasar.Ui.Components
 @inherits QuasarStyledComponent
 
-@* The extra attributes come first, so the control's own class, role and name win. *@
-<div @attributes="AdditionalAttributes" class="quasar-button-group @Class" role="group" aria-label="@Named(Label)">@ChildContent</div>
+@* The extra attributes come first, so the control's own class, role and name win, whatever letter case the page used. *@
+<div @attributes="OwnAttributes" class="quasar-button-group @Class" role="group" aria-label="@Named(Label)">@ChildContent</div>
 
 @code {
     /// <summary>Accessible name of the group. An empty name is written to the host's log once.</summary>
@@ -10,6 +10,12 @@
 
     /// <summary>The buttons, usually <see cref="QuasarButton"/> elements.</summary>
     [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    // The names the group draws itself: a page's attribute with one of them in another letter case would be drawn beside the
+    // control's own, and the browser would apply its later value over it.
+    private static readonly string[] OwnedNames = ["class", "role", "aria-label"];
+
+    private IReadOnlyDictionary<string, object>? OwnAttributes => QuasarAttributes.WithoutNames(AdditionalAttributes, OwnedNames);
 
     /// <inheritdoc />
     protected override void OnParametersSet()

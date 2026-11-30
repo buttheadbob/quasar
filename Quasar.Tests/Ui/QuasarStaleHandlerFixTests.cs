@@ -9,7 +9,7 @@ using Xunit;
 namespace Quasar.Tests.Ui;
 
 /// <summary>
-/// Regression tests for the third review round: handlers that check the state when they run (Blazor keeps an earlier handler
+/// Regression tests for handlers that check the state when they run (Blazor keeps an earlier handler
 /// id working until the browser confirms a render, which bUnit cannot hold open, so the handler is called directly), the
 /// pager and table selection guards, the number field that holds text outside its limits, and a lock that drops an edit.
 /// </summary>
@@ -23,13 +23,10 @@ public sealed class QuasarStaleHandlerFixTests
     /// The click handler a control draws for itself (its private <c language="text">GuardedClick</c>), read while the control
     /// is enabled. Blazor keeps that handler's id working until the browser confirms the render that removed it, which
     /// bUnit cannot hold open, so a test calls the kept handler after disabling the control, the way a late click arrives.
+    /// A renamed member fails in <see cref="TestMembers"/> with its name.
     /// </summary>
-    internal static EventCallback GuardedClickOf(IComponent component)
-    {
-        var property = component.GetType().GetProperty("GuardedClick", BindingFlags.Instance | BindingFlags.NonPublic);
-        Assert.True(property is not null, component.GetType().Name + " no longer has a GuardedClick handler; update this test helper.");
-        return Assert.IsType<EventCallback>(property.GetValue(component));
-    }
+    internal static EventCallback GuardedClickOf(IComponent component) =>
+        Assert.IsType<EventCallback>(TestMembers.Property(component.GetType(), "GuardedClick", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(component));
 
     /// <summary>
     /// A handler a control draws for itself, read by the name of its private member (a property or a field) while the control is
@@ -179,6 +176,12 @@ public sealed class QuasarStaleHandlerFixTests
         await cut.InvokeAsync(() => cut.Instance.SelectPageAsync(selected: true));
 
         Assert.Equal(0, raised);
+
+        // The positive control: the same call in multiple selection raises the page's selection.
+        using var multiple = RenderTable(context, QuasarTableSelectionMode.Multiple, () => raised++);
+        await multiple.InvokeAsync(() => multiple.Instance.SelectPageAsync(selected: true));
+
+        Assert.Equal(1, raised);
     }
 
     [Fact]

@@ -16,7 +16,7 @@ using Xunit;
 
 namespace Quasar.Tests.Ui;
 
-/// <summary>Tests for the full-review fixes in the host, the testing package and the public API snapshot (agent FD).</summary>
+/// <summary>Tests for the host, the testing package and the public API snapshot.</summary>
 public sealed class QuasarFullReviewFixHostTests
 {
     // ----- code M7 / security L2: AddQuasarUi copies every toast setting -----
@@ -142,7 +142,7 @@ public sealed class QuasarFullReviewFixHostTests
         return false;
     }
 
-    // ----- L45 (QuasarLaterFixesTests:72): the host draws a corner close button only when asked -----
+    // ----- The host draws a corner close button only when asked -----
 
     [Fact]
     public async Task TheHostDrawsACornerCloseButtonOnlyWhenTheOptionsAskForOne()
@@ -168,7 +168,7 @@ public sealed class QuasarFullReviewFixHostTests
         protected override void BuildRenderTree(RenderTreeBuilder builder) => builder.AddContent(0, "fd dialog");
     }
 
-    // ----- L42: a trace capture keeps only its own test's lines -----
+    // ----- A trace capture keeps only its own test's lines -----
 
     [Fact]
     public async Task ATraceCaptureDoesNotCollectALineWrittenFromAnotherFlow()

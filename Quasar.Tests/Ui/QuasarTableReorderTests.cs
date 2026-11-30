@@ -91,6 +91,8 @@ public sealed class QuasarTableReorderTests
         Assert.Equal(["Name", "Region", "Load"], Headings(cut), StringComparer.Ordinal);
     }
 
+    // Alt and the arrow is raised by quasar-ui.js as a move event on the heading; the heading has no key handler of its own,
+    // so a key typed in a filter box inside it never reaches the server.
     [Fact]
     public async Task AltArrowOnAHeadingMovesItsColumn()
     {
@@ -101,11 +103,13 @@ public sealed class QuasarTableReorderTests
             .Add(x => x.HeaderContent, OwnedColumns));
         await cut.WaitForAssertionAsync(() => Assert.Equal(3, Headings(cut).Length));
 
-        await cut.FindAll("thead th")[0].KeyDownAsync(new KeyboardEventArgs { Key = "ArrowRight", AltKey = true });
+        await cut.FindAll("thead th")[0].TriggerEventAsync("onquasarmovecolumnright", EventArgs.Empty);
 
         Assert.Equal(["Region", "Name", "Load"], Headings(cut), StringComparer.Ordinal);
     }
 
+    // An arrow without Alt is not a move: the heading keeps no key handler, and the page script raises the move event only
+    // for Alt and an arrow.
     [Fact]
     public async Task ArrowKeysWithoutAltDoNotMoveAnything()
     {
@@ -116,7 +120,7 @@ public sealed class QuasarTableReorderTests
             .Add(x => x.HeaderContent, OwnedColumns));
         await cut.WaitForAssertionAsync(() => Assert.Equal(3, Headings(cut).Length));
 
-        await cut.FindAll("thead th")[0].KeyDownAsync(new KeyboardEventArgs { Key = "ArrowRight" });
+        Assert.DoesNotContain("blazor:onkeydown", cut.FindAll("thead th")[0].OuterHtml, StringComparison.Ordinal);
 
         Assert.Equal(["Name", "Region", "Load"], Headings(cut), StringComparer.Ordinal);
     }

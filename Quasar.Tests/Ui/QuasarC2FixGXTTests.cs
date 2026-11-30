@@ -7,7 +7,7 @@ using Xunit;
 namespace Quasar.Tests.Ui;
 
 /// <summary>
-/// Review round C2, fix agent GXT: the dialog service's clock, the stable-rows comparison, the stylesheet rules and the
+/// Tests for the dialog service's clock, the stable-rows comparison, the stylesheet rules and the
 /// test helper project. The stylesheet fixes are pinned by their text (no browser runs here).
 /// </summary>
 public sealed partial class QuasarC2FixGXTTests

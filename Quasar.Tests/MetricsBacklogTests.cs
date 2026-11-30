@@ -11,7 +11,7 @@ using Xunit;
 
 namespace Quasar.Tests;
 
-// SE-2038: a Quasar restart (an update, say) must not leave a hole in the nodes' charts. The agent keeps its
+// A Quasar restart (an update, say) must not leave a hole in the nodes' charts. The agent keeps its
 // recent chart metrics and hands them over with the first snapshot of the next connection.
 [Collection("Exact server creation")]
 public sealed class MetricsBacklogTests

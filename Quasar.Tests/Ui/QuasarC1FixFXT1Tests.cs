@@ -6,7 +6,7 @@ using Xunit;
 namespace Quasar.Tests.Ui;
 
 /// <summary>
-/// Tests added by the round C1 test fixes (agent FXT1): the listbox and multi-select filter pauses follow the app's clock,
+/// Tests for the listbox and multi-select filter pauses follow the app's clock,
 /// and a list item never draws a link to an unsafe address.
 /// </summary>
 public sealed class QuasarC1FixFXT1Tests

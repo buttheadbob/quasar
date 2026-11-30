@@ -5,7 +5,7 @@ using static Quasar.Models.DedicatedServerProcessState;
 
 namespace Quasar.Tests;
 
-// SE1-0217: a server that exits before its world is ready failed to start. It is neither an
+// A server that exits before its world is ready failed to start. It is neither an
 // admin stop nor the old process of an in-game restart.
 public sealed class DedicatedServerStartFailureTests
 {

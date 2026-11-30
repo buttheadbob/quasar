@@ -33,11 +33,15 @@
       quasar-dialog-full-width  fill the available width up to the maximum
       quasar-dialog-modeless    fixed positioning and no backdrop
       quasar-dialog-resizable   reserves footer padding for the corner grip
+      quasar-dialog-fullscreen  fill the whole viewport
+      quasar-dialog-top         place the dialog at the top
+      quasar-dialog-bottom      place the dialog at the bottom
+      quasar-dialog-corner-close  the corner close button
     Caller-supplied Class is appended last so plugin CSS can override.
 *@
 <dialog @ref="_element"
         class="quasar-dialog @QuasarDialogWidths.ToClass(Entry.Options.MaxWidth) @(Entry.Options.FullWidth ? "quasar-dialog-full-width" : null) @(Entry.Options.FullScreen ? "quasar-dialog-fullscreen" : Entry.Options.Position switch { QuasarDialogPosition.Top => "quasar-dialog-top", QuasarDialogPosition.Bottom => "quasar-dialog-bottom", _ => null }) @(!Entry.Options.Modal ? "quasar-dialog-modeless" : null) @(!Entry.Options.Modal && Entry.Options.Resizable ? "quasar-dialog-resizable" : null) @Entry.Options.Class"
-        style="@Style"
+        style="@_style"
         aria-label="@Entry.AriaLabel">
     @if (!Entry.Options.Modal && Entry.Options.Draggable)
     {
@@ -53,10 +57,11 @@
     <CascadingValue TValue="IQuasarDialogInstance" Value="Entry.Instance" IsFixed="true">
         <QuasarDialogContentHost @key="Entry.Id" Entry="Entry" />
     </CascadingValue>
-    @* After the content, so the first field gets the focus and not the close button. CSS puts it in the corner. *@
-    @if (Entry.Options.CloseButton)
+    @* After the content, so the first field gets the focus and not the close button. CSS puts it in the corner. A message box
+       draws its own header close button, so a corner one would be a second control doing the same thing. *@
+    @if (Entry.Options.CloseButton && Entry.ComponentType != typeof(QuasarMessageBoxDialog))
     {
-        <button type="button" class="quasar-icon-button quasar-dialog-corner-close" aria-label="@Entry.Options.CloseLabel"
+        <button type="button" class="quasar-icon-button quasar-dialog-corner-close" aria-label="@_closeName"
                 @onclick="() => Entry.Instance.Cancel()">
             <QuasarIcon Icon="@QuasarIcons.Close" />
         </button>
@@ -81,13 +86,22 @@
     private bool _showCalled;
     private bool _closeSent;
 
+    // Both strings are built once for the entry, not again on every render that a drag, a resize or a scroll makes.
+    private string _style = string.Empty;
+    private string _closeName = "Close dialog";
+
     /// <summary>
     /// The host writes the maximum width as a variable, then appends the
     /// caller's style. A caller can therefore override the width or any other
-    /// documented <c>--quasar-dialog-*</c> token.
+    /// documented <c>--quasar-dialog-*</c> token. A blank close label falls back
+    /// to the default, as the accessible name of the dialog does, so the
+    /// icon-only button always has a name.
     /// </summary>
-    private string Style =>
-        $"--quasar-dialog-max-width:{QuasarDialogWidths.ToCss(Entry.Options.MaxWidth)};{Entry.Options.Style}";
+    protected override void OnParametersSet()
+    {
+        _style = $"--quasar-dialog-max-width:{QuasarDialogWidths.ToCss(Entry.Options.MaxWidth)};{Entry.Options.Style}";
+        _closeName = string.IsNullOrWhiteSpace(Entry.Options.CloseLabel) ? "Close dialog" : Entry.Options.CloseLabel;
+    }
 
     /// <summary>
     /// Opens the native dialog on the first render and forwards later close
@@ -122,6 +136,7 @@
             }
             catch (Exception error) when (error is JSException or JSDisconnectedException or InvalidOperationException)
             {
+                LogScriptFailure("Showing", error);
                 await InvokeAsync(() => Dialogs.FinishClose(Entry.Id));
                 return;
             }
@@ -138,9 +153,17 @@
             }
             catch (Exception error) when (error is JSException or JSDisconnectedException or InvalidOperationException)
             {
+                LogScriptFailure("Closing", error);
                 await InvokeAsync(() => Dialogs.FinishClose(Entry.Id));
             }
         }
+    }
+
+    // The warning names only the failure's type because the message can hold page text; the detail is at debug level.
+    private void LogScriptFailure(string action, Exception error)
+    {
+        Logger.LogWarning("{Action} a dialog in the page failed ({ErrorType}); the dialog completes as canceled.", action, error.GetType().Name);
+        Logger.LogDebug(error, "{Action} a dialog in the page failed.", action);
     }
 
     /// <summary>

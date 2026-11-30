@@ -94,7 +94,7 @@ public sealed class HostGatewayPreparationTests : IDisposable
         actualizer.EnsureStopped(spec.ClusterId);
     }
 
-    // SE-235: goal Off ends the respawn of a Gateway that never started, and launches nothing.
+    // Goal Off ends the respawn of a Gateway that never started, and launches nothing.
     [Fact]
     public async Task UnfencedOffEndsTheRespawnOfAFailedGateway()
     {
@@ -123,7 +123,7 @@ public sealed class HostGatewayPreparationTests : IDisposable
         await StopAsync(actualizer, recovered, running);
     }
 
-    // SE-769: a goal On right after setup's "Ready to start" failed with cluster_start_unavailable,
+    // A goal On right after setup's "Ready to start" failed with cluster_start_unavailable,
     // because the Host's status didn't name the activated start generation until its next poll.
     [Fact]
     public async Task ActivationAnswersOnlyOnceTheStatusAllowsTheFirstStart()
@@ -177,7 +177,7 @@ public sealed class HostGatewayPreparationTests : IDisposable
         }
     }
 
-    // SE-1405: an online backup held the Host's storage for 9 minutes. Quasar gave up on its collections after
+    // An online backup held the Host's storage for 9 minutes. Quasar gave up on its collections after
     // 30 s, but the Host ran them once the copy ended, with references from before an update's preparation,
     // and deleted the prepared configuration. A collection that cannot start in time must not run later.
     [Fact]

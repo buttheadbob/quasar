@@ -8,7 +8,7 @@ using HostApp = Host::Quasar.Host;
 
 namespace Quasar.Tests;
 
-// SE-1186: the Host passed its whole start-time environment to every Gateway and node it launched: a stale
+// The Host passed its whole start-time environment to every Gateway and node it launched: a stale
 // QUASAR_CLUSTER_ARCHIVE_URL, the launcher token and the Host's agent key among them. The stub children are
 // /bin/sh writing out their environment.
 [Collection("Cluster identity environment")]

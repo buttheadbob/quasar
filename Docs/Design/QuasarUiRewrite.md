@@ -31,11 +31,9 @@ Built-in route components load with the WASM application. At startup the browser
 Long operations use the shared native `QuasarOperationLoader`: a named activity,
 live status, elapsed time and a progress bar. Percentages come only from reported
 progress; elapsed time never generates an estimated percentage. At 30 seconds,
-the loader adds a long-operation note. It is used for cluster maintenance and partition
-reads, managed runtime installation on Dashboard and Updates (and the fleet preparation
-panel), importing an existing server, private .NET SDK installation and UI plugin
-changes. Cluster setup and conversion and Host enrollment still show a MudBlazor
-progress bar, and the service shutdown overlay shows a message without a loader. Restart
+the loader adds a long-operation note. This covers cluster setup, maintenance and
+conversion, Host enrollment, managed runtime installation on Dashboard and Updates,
+private .NET SDK installation, UI plugin changes and service shutdown. Restart
 feedback remains in browser JavaScript so it survives the worker stopping; its
 progress bar counts completed restart stages alongside the existing status and
 elapsed time. During a planned restart it also suppresses the normal reconnect
@@ -43,10 +41,10 @@ dialog and its competing reload attempts; clearing restart feedback restores nor
 reconnection handling. Short authorization, entity-query and Workshop-search
 indicators remain compact.
 
-The branch this assessment was written on targeted Quasar **1.3.0**. The shared
-version is declared in `Directory.Build.props` (1.7.1 now), and the release
-workflow uses it for PR builds, so core UI changes can be tested through the
-regular prerelease update flow.
+This branch targets Quasar **1.3.0**, with the shared version declared in
+`Directory.Build.props`. The release workflow uses that version for upcoming PR
+builds, allowing the core UI changes to be tested through the regular prerelease
+update flow.
 
 The approved visual overhaul now extends across the core workspace. Migrated surfaces:
 

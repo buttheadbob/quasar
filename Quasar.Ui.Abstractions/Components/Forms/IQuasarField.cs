@@ -4,7 +4,10 @@ namespace Quasar.Ui.Components;
 /// <remarks>
 /// Implemented by <see cref="QuasarFieldBase{T}"/>. Implement it directly only
 /// when a custom control needs to participate in form validation and dirty
-/// tracking.
+/// tracking. A custom implementation must supply <see cref="Errors"/>, <see cref="Label"/> and
+/// <see cref="ElementId"/> as well: the form's summary lists a failing field from <see cref="Errors"/> and
+/// <see cref="Label"/>, and moves focus to it through <see cref="ElementId"/>. The other members of the interface
+/// default to empty, so a field that implements only them is counted as invalid but is missing from the summary.
 /// </remarks>
 public interface IQuasarField
 {
@@ -17,7 +20,7 @@ public interface IQuasarField
     /// <summary>True when the current value differs from the baseline value.</summary>
     bool IsDirty { get; }
 
-    /// <summary>The messages of the last validation. Used by <see cref="QuasarForm.ShowSummary"/>.</summary>
+    /// <summary>The error messages of the last validation. Used by <see cref="QuasarForm.ShowSummary"/>.</summary>
     IReadOnlyList<string> Errors => [];
 
     /// <summary>

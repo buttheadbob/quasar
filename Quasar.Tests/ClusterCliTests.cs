@@ -131,7 +131,7 @@ public sealed class ClusterCliTests
             "7", "--url", "http://quasar.test", "--idempotency-key", "select-1"], handler, new StringWriter(), new StringWriter()));
     }
 
-    // SE-1988: a backup's snapshot ID prepares and restores it in one background operation; --wait follows it
+    // A backup's snapshot ID prepares and restores it in one background operation; --wait follows it
     // with a wait long enough for a whole world, and --dependencies picks the freeze.
     [Theory]
     [InlineData(null, "current")]
@@ -169,7 +169,7 @@ public sealed class ClusterCliTests
             "--idempotency-key", "restore-2", "--dependencies", "latest"], unsent, new StringWriter(), new StringWriter()));
     }
 
-    // SE-968: no idempotency key, it ends the operation history that would replay one.
+    // No idempotency key, it ends the operation history that would replay one.
     [Fact]
     public async Task PurgeDeletesRetainedDataWithTheIdAsConfirmation()
     {

@@ -11,47 +11,97 @@ namespace Quasar.Ui.Components;
 /// </summary>
 internal static class QuasarTableFilter
 {
-    public static bool Matches(string? cell, string filter)
+    /// <summary>What a filter text asks of a cell.</summary>
+    public enum Kind
     {
-        var text = cell ?? string.Empty;
-        var rule = filter.Trim();
-        if (rule.Length == 0)
-            return true;
-
-        if (rule[0] == '=')
-        {
-            // A lone symbol is a rule still being typed, not a request: it filters nothing, as `!`, `>` and `<` do.
-            var exact = rule[1..].Trim();
-            return exact.Length == 0 || Compare(text.Trim(), exact) == 0;
-        }
-
-        if (rule[0] == '!')
-        {
-            var unwanted = rule[1..].Trim();
-            return unwanted.Length == 0 || !text.Contains(unwanted, StringComparison.CurrentCultureIgnoreCase);
-        }
-
-        if (rule[0] is '>' or '<')
-        {
-            var orEqual = rule.Length > 1 && rule[1] == '=';
-            var operand = rule[(orEqual ? 2 : 1)..].Trim();
-            if (operand.Length == 0)
-                return true;
-
-            var order = Compare(text.Trim(), operand);
-            return (rule[0], orEqual) switch
-            {
-                ('>', true) => order >= 0,
-                ('>', false) => order > 0,
-                (_, true) => order <= 0,
-                _ => order < 0,
-            };
-        }
-
-        return text.Contains(rule, StringComparison.CurrentCultureIgnoreCase);
+        /// <summary>Nothing: the text is blank or only a symbol being typed.</summary>
+        None,
+        Contains,
+        NotContains,
+        Exact,
+        Greater,
+        GreaterOrEqual,
+        Less,
+        LessOrEqual,
     }
 
-    private static int Compare(string left, string right) =>
+    /// <summary>
+    /// A filter text read once: the rule and its operand. A pass over many rows reads its rules once, so matching a row
+    /// cuts no text and parses no rule for each row.
+    /// </summary>
+    public readonly record struct Rule(Kind Kind, string Operand)
+    {
+        /// <summary>Reads a filter text. A blank text, or a symbol with no operand, asks for nothing.</summary>
+        public static Rule Parse(string? filter)
+        {
+            var text = filter?.Trim() ?? string.Empty;
+            if (text.Length == 0)
+                return new Rule(Kind.None, string.Empty);
+
+            switch (text[0])
+            {
+                case '=':
+                {
+                    var operand = text[1..].Trim();
+                    return operand.Length == 0 ? new Rule(Kind.None, string.Empty) : new Rule(Kind.Exact, operand);
+                }
+
+                case '!':
+                {
+                    var operand = text[1..].Trim();
+                    return operand.Length == 0 ? new Rule(Kind.None, string.Empty) : new Rule(Kind.NotContains, operand);
+                }
+
+                case '>':
+                case '<':
+                {
+                    var orEqual = text.Length > 1 && text[1] == '=';
+                    var operand = text[(orEqual ? 2 : 1)..].Trim();
+                    if (operand.Length == 0)
+                        return new Rule(Kind.None, string.Empty);
+
+                    return (text[0], orEqual) switch
+                    {
+                        ('>', true) => new Rule(Kind.GreaterOrEqual, operand),
+                        ('>', false) => new Rule(Kind.Greater, operand),
+                        (_, true) => new Rule(Kind.LessOrEqual, operand),
+                        _ => new Rule(Kind.Less, operand),
+                    };
+                }
+
+                default:
+                    return new Rule(Kind.Contains, text);
+            }
+        }
+    }
+
+    public static bool Matches(string? cell, string filter) => Matches(cell, Rule.Parse(filter));
+
+    public static bool Matches(string? cell, Rule rule)
+    {
+        var text = cell ?? string.Empty;
+        switch (rule.Kind)
+        {
+            case Kind.None:
+                return true;
+            case Kind.Exact:
+                return Compare(text.AsSpan().Trim(), rule.Operand) == 0;
+            case Kind.NotContains:
+                return !text.Contains(rule.Operand, StringComparison.CurrentCultureIgnoreCase);
+            case Kind.Greater:
+                return Compare(text.AsSpan().Trim(), rule.Operand) > 0;
+            case Kind.GreaterOrEqual:
+                return Compare(text.AsSpan().Trim(), rule.Operand) >= 0;
+            case Kind.Less:
+                return Compare(text.AsSpan().Trim(), rule.Operand) < 0;
+            case Kind.LessOrEqual:
+                return Compare(text.AsSpan().Trim(), rule.Operand) <= 0;
+            default:
+                return text.Contains(rule.Operand, StringComparison.CurrentCultureIgnoreCase);
+        }
+    }
+
+    private static int Compare(ReadOnlySpan<char> left, ReadOnlySpan<char> right) =>
         decimal.TryParse(left, NumberStyles.Number, CultureInfo.CurrentCulture, out var a)
         && decimal.TryParse(right, NumberStyles.Number, CultureInfo.CurrentCulture, out var b)
             ? a.CompareTo(b)

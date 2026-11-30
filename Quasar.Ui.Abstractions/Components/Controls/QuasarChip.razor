@@ -30,7 +30,7 @@
         <button type="button"
                 id="@CloseId"
                 class="quasar-chip-close"
-                aria-label="@CloseLabel"
+                aria-label="@Named(CloseLabel)"
                 aria-labelledby="@CloseId @TextId"
                 disabled="@Disabled"
                 aria-disabled="@(ReadOnly && !Disabled ? "true" : null)"
@@ -43,9 +43,13 @@
 @code {
     private readonly string _id = Guid.NewGuid().ToString("n");
 
-    private string TextId => "quasar-chip-text-" + _id;
+    // They depend only on the instance, so they are built once.
+    private string? _textId;
+    private string? _closeId;
 
-    private string CloseId => "quasar-chip-close-" + _id;
+    private string TextId => _textId ??= "quasar-chip-text-" + _id;
+
+    private string CloseId => _closeId ??= "quasar-chip-close-" + _id;
 
     // The chip draws handlers of its own that check Disabled when they run: Blazor keeps an earlier handler id working until
     // the browser confirms the new render, so leaving the handler out of a disabled chip's markup alone does not stop a click.
@@ -102,15 +106,26 @@
     /// <summary>Chip content.</summary>
     [Parameter] public RenderFragment? ChildContent { get; set; }
 
+    private string _cssClass = "quasar-chip";
+    private (QuasarTone, QuasarVariant, QuasarSize, string?) _cssClassFor;
+    private bool _cssClassBuilt;
+
     private string CssClass
     {
         get
         {
+            // Built again only when one of its inputs changes, not on every render.
+            var inputs = (Tone, Variant, Size, Class);
+            if (_cssClassBuilt && _cssClassFor.Equals(inputs))
+                return _cssClass;
+
             var classes = "quasar-chip";
             classes = Append(classes, QuasarClasses.Tone(Tone));
             classes = Append(classes, QuasarClasses.Variant(Variant));
             classes = Append(classes, QuasarClasses.Size(Size));
-            return Append(classes, Class);
+            _cssClassFor = inputs;
+            _cssClassBuilt = true;
+            return _cssClass = Append(classes, Class);
         }
     }
 

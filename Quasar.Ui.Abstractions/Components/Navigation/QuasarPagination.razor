@@ -1,14 +1,14 @@
 @namespace Quasar.Ui.Components
 @inject IJSRuntime Js
 
-<nav @attributes="AdditionalAttributes" class="quasar-pagination @Class" aria-label="@Label">
+<nav @attributes="AdditionalAttributes" class="quasar-pagination @Class" aria-label="@NavLabel">
     <ul>
         @if (ShowEdges)
         {
             <li>
                 <button type="button"
                         class="quasar-pagination-button"
-                        aria-label="@FirstLabel"
+                        aria-label="@FirstButtonLabel"
                         disabled="@(Disabled || _page <= 1)"
                         @onclick="() => GoAsync(1, true)">
                     <QuasarIcon Icon="@QuasarIcons.FirstPage" />
@@ -18,14 +18,18 @@
         <li>
             <button type="button"
                     class="quasar-pagination-button"
-                    aria-label="@PreviousLabel"
+                    aria-label="@PreviousButtonLabel"
                     disabled="@(Disabled || _page <= 1)"
                     @onclick="() => GoAsync(_page - 1, true)">
                 <QuasarIcon Icon="@QuasarIcons.ChevronLeft" />
             </button>
         </li>
-        @foreach (var entry in Entries())
+        @{
+            var numbers = Entries();
+        }
+        @for (var index = 0; index < numbers.Length; index++)
         {
+            var entry = numbers[index];
             @if (entry == 0)
             {
                 <li aria-hidden="true"><span class="quasar-page-gap">…</span></li>
@@ -37,17 +41,17 @@
                     <button type="button"
                             id="@PageButtonId(number)"
                             class="quasar-pagination-button @(number == _page ? "is-current" : null)"
-                            aria-label="@PageLabel(number)"
+                            aria-label="@EntryLabel(index)"
                             aria-current="@(number == _page ? "page" : null)"
                             disabled="@Disabled"
-                            @onclick="() => GoAsync(number)">@number.ToString(System.Globalization.CultureInfo.CurrentCulture)</button>
+                            @onclick="() => GoAsync(number)">@EntryText(index)</button>
                 </li>
             }
         }
         <li>
             <button type="button"
                     class="quasar-pagination-button"
-                    aria-label="@NextLabel"
+                    aria-label="@NextButtonLabel"
                     disabled="@(Disabled || _page >= PageCount)"
                     @onclick="() => GoAsync(_page + 1, true)">
                 <QuasarIcon Icon="@QuasarIcons.ChevronRight" />
@@ -58,7 +62,7 @@
             <li>
                 <button type="button"
                         class="quasar-pagination-button"
-                        aria-label="@LastLabel"
+                        aria-label="@LastButtonLabel"
                         disabled="@(Disabled || _page >= PageCount)"
                         @onclick="() => GoAsync(PageCount, true)">
                     <QuasarIcon Icon="@QuasarIcons.LastPage" />
@@ -169,15 +173,31 @@
     private string PageLabel(int number)
     {
         var text = number.ToString(System.Globalization.CultureInfo.CurrentCulture);
-        return string.IsNullOrEmpty(PageLabelFormat) || PageLabelFormat.Length > 100
+        return string.IsNullOrWhiteSpace(PageLabelFormat) || PageLabelFormat.Length > 100
             ? "Page " + text
             : PageLabelFormat.Replace("{0}", text, StringComparison.Ordinal);
     }
 
+    // The texts of the buttons, defaulted so an unchecked resource lookup cannot leave a button unnamed.
+    private string NavLabel => QuasarText.Fill(Label, "Pagination");
+
+    private string FirstButtonLabel => QuasarText.Fill(FirstLabel, "First page");
+
+    private string LastButtonLabel => QuasarText.Fill(LastLabel, "Last page");
+
+    private string PreviousButtonLabel => QuasarText.Fill(PreviousLabel, "Previous page");
+
+    private string NextButtonLabel => QuasarText.Fill(NextLabel, "Next page");
+
+    private string EntryText(int index) => _entryTexts[index];
+
+    private string EntryLabel(int index) => _entryLabels[index];
+
     private readonly string _id = $"quasar-pagination-{Guid.NewGuid():n}";
 
-    // Set when a press of First, Previous, Next or Last takes the pager to the end that button leads away from: the button
-    // is disabled by the render that follows, and a disabled button cannot keep focus, so focus moves to the current page.
+    // Set when the button that was pressed cannot keep the focus: First, Previous, Next or Last at the end it leads away
+    // from, because the button is disabled by the render that follows, or a numbered button, whose place in the row of
+    // numbers holds another page once the shown numbers moved. Focus then moves to the button of the page that was chosen.
     private bool _refocusCurrent;
 
     private string PageButtonId(int number) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{_id}-page-{number}");
@@ -209,8 +229,10 @@
         if (page == _page)
             return;
 
-        // The button that was pressed is disabled once the pager is at the end it points away from.
-        if (fromEdgeButton && (page == 1 || page == PageCount))
+        // The button that was pressed is disabled once the pager is at the end it points away from, and it cannot keep
+        // focus. A numbered button keeps its place among the numbers, and that place holds another page once the shown
+        // numbers moved, so focus goes back to the button of the page the user chose.
+        if (!fromEdgeButton || page == 1 || page == PageCount)
             _refocusCurrent = true;
 
         _page = page;
@@ -218,9 +240,33 @@
         await PageChanged.InvokeAsync(page);
     }
 
-    /// <summary>The page numbers to show, with 0 standing for a gap.</summary>
-    private List<int> Entries()
+    // The page numbers shown, with 0 standing for a gap, and the text and accessible name of each. Built again only when
+    // the page, the count or the texts change, not on every render.
+    private int[] _entries = [];
+    private string[] _entryTexts = [];
+    private string[] _entryLabels = [];
+    private int _entriesPage = int.MinValue;
+    private int _entriesCount = -1;
+    private int _entriesSiblings = -1;
+    private string? _entriesFormat;
+    private System.Globalization.CultureInfo? _entriesCulture;
+
+    private int[] Entries()
     {
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        if (_entriesPage == _page && _entriesCount == PageCount && _entriesSiblings == Siblings
+            && string.Equals(_entriesFormat, PageLabelFormat, StringComparison.Ordinal)
+            && ReferenceEquals(_entriesCulture, culture))
+        {
+            return _entries;
+        }
+
+        _entriesPage = _page;
+        _entriesCount = PageCount;
+        _entriesSiblings = Siblings;
+        _entriesFormat = PageLabelFormat;
+        _entriesCulture = culture;
+
         var shown = new SortedSet<int> { 1, PageCount };
         // long arithmetic: a page count near int.MaxValue must not wrap the loop counter
         var first = Math.Max(1L, (long)_page - Siblings);
@@ -228,19 +274,32 @@
         for (var page = first; page <= last; page++)
             shown.Add((int)page);
 
-        var result = new List<int>();
+        var numbers = new List<int>(shown.Count + 2);
         var previous = 0;
         foreach (var page in shown)
         {
             if (previous != 0 && page - previous == 2)
-                result.Add(previous + 1);
+                numbers.Add(previous + 1);
             else if (previous != 0 && page - previous > 2)
-                result.Add(0);
+                numbers.Add(0);
 
-            result.Add(page);
+            numbers.Add(page);
             previous = page;
         }
 
-        return result;
+        _entries = [.. numbers];
+        _entryTexts = new string[_entries.Length];
+        _entryLabels = new string[_entries.Length];
+        for (var index = 0; index < _entries.Length; index++)
+        {
+            var number = _entries[index];
+            if (number == 0)
+                continue;
+
+            _entryTexts[index] = number.ToString(culture);
+            _entryLabels[index] = PageLabel(number);
+        }
+
+        return _entries;
     }
 }

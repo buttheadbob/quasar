@@ -1,8 +1,8 @@
 using System.Runtime.CompilerServices;
 using Quasar.Services;
 
-// Types that moved into Quasar.Ui.Abstractions stay resolvable from Quasar.dll by their current
-// names. A plugin compiled against an older name has to be rebuilt.
+// Types that live in Quasar.Client or moved into Quasar.Ui.Abstractions stay resolvable from Quasar.dll by their
+// current names. A plugin compiled against an older name has to be rebuilt.
 [assembly: TypeForwardedTo(typeof(ViewerTimeZone))]
 [assembly: TypeForwardedTo(typeof(Quasar.Components.Layout.QuasarControlDialog))]
 [assembly: TypeForwardedTo(typeof(Quasar.Components.Layout.QuasarControlAction))]

@@ -94,8 +94,24 @@ public sealed class QuasarButtonTests
 
         var link = cut.Find("a");
         Assert.Null(link.GetAttribute("href"));
+        Assert.Equal("true", link.GetAttribute("aria-disabled"));
         Assert.Equal("true", link.GetAttribute("aria-busy"));
+        Assert.Equal("link", link.GetAttribute("role"));
         Assert.NotNull(cut.Find(".quasar-button-spinner"));
+    }
+
+    [Fact]
+    public void ALoadingSubmitButtonRendersThePreventedDefaultWithoutAClickHandler()
+    {
+        using var context = new BunitContext();
+        using var cut = context.Render<QuasarButton>(parameters => parameters
+            .Add(p => p.Type, QuasarButtonType.Submit)
+            .Add(p => p.Loading, true));
+
+        var button = cut.Find("button");
+        Assert.Equal("submit", button.GetAttribute("type"));
+        Assert.Null(button.GetAttribute("blazor:onclick"));
+        Assert.Equal(string.Empty, button.GetAttribute("blazor:onclick:preventDefault"));
     }
 
     [Fact]

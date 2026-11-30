@@ -31,9 +31,7 @@ namespace Quasar.Client.Ui.Dialogs;
 /// A cancellation token supplied by the caller is observed for the dialog's
 /// whole lifetime. Cancellation before the entry is queued, or no mounted dialog host, returns a canceled
 /// reference without rendering (a warning is logged when there is no host). Cancellation afterwards requests a close through
-/// the same two-phase path as <see cref="IQuasarDialogReference.Cancel"/>. If no
-/// dialog host is mounted, cancellation or a caller-requested close completes
-/// the entry immediately instead of leaving the caller waiting. The registration
+/// the same two-phase path as <see cref="IQuasarDialogReference.Cancel"/>. The registration
 /// is disposed when the dialog finishes closing or the service is disposed.
 /// </para>
 /// </remarks>
@@ -386,7 +384,8 @@ internal sealed class QuasarDialogService : IQuasarDialogService, IDisposable
         foreach (var entry in entries)
         {
             entry.Cancellation.Dispose();
-            entry.Reference.Complete(QuasarDialogResult.Cancel());
+            // A choice recorded before disposal wins, as it does when the last host unmounts.
+            entry.Reference.Complete(entry.RequestedResult ?? QuasarDialogResult.Cancel());
         }
         Changed = null;
     }

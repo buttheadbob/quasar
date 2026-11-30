@@ -65,15 +65,15 @@ public sealed class QuasarAutocompleteTests
             var options = cut.FindAll("li[role=option]");
             Assert.Equal(StringsSaveSayhello, options.Select(o => o.TextContent).ToArray(), StringComparer.Ordinal);
             Assert.Equal("true", cut.Find("input").GetAttribute("aria-expanded"));
+            Assert.Contains(context.JSInterop.Invocations,
+                call => call.Identifier == "quasarUi.syncListbox" && Equals(call.Arguments[1], true));
         });
-        Assert.Contains(context.JSInterop.Invocations,
-            call => call.Identifier == "quasarUi.syncListbox" && Equals(call.Arguments[1], true));
     }
 
     [Fact]
     public async Task NothingIsSuggestedBelowTheMinimumLength()
     {
-        using var context = new BunitContext();
+        await using var context = new BunitContext();
         using var cut = Render(context, p => p.Add(x => x.MinCharacters, 3));
 
         await cut.Find("input").InputAsync("/s");
@@ -159,7 +159,7 @@ public sealed class QuasarAutocompleteTests
     public async Task ClickingADisabledOptionDoesNothing()
     {
         string? committed = null;
-        using var context = new BunitContext();
+        await using var context = new BunitContext();
         using var cut = Render(context, p => p
             .Add(x => x.ItemDisabled, item => item == "/save")
             .Add(x => x.ValueChanged, EventCallback.Factory.Create<string>(this, value => committed = value)));

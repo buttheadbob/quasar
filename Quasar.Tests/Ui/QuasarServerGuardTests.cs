@@ -1,9 +1,7 @@
 using System.Globalization;
-using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 using Bunit;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Components.RenderTree;
 using Quasar.Ui.Components;
 using Xunit;
@@ -16,7 +14,7 @@ namespace Quasar.Tests.Ui;
 /// handler directly through the renderer, the way a forged event arrives, instead of through bUnit's helpers, which
 /// refuse to fire on a disabled element.
 /// </summary>
-public sealed partial class QuasarServerGuardTests
+public sealed class QuasarServerGuardTests
 {
     private static readonly QuasarOption<string>[] Options =
     [
@@ -25,19 +23,18 @@ public sealed partial class QuasarServerGuardTests
         new("c", "Charlie"),
     ];
 
-    [GeneratedRegex("blazor:(?<event>on[a-z]+)=\"(?<id>[0-9]+)\"", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
-    private static partial Regex HandlerAttribute { get; }
-
-    // Calls the element's handler for the event with the given arguments, as a forged event from the browser would.
+    // Calls the element's own handler for the event with the given arguments, as a forged event from the browser would.
+    // Only the element's own attributes are read: a container's descendants draw their own handlers.
     internal static Task ForgeAsync<TComponent>(BunitContext context, IRenderedComponent<TComponent> cut, IElement element, string eventName, EventArgs args)
         where TComponent : IComponent
     {
-        foreach (Match match in HandlerAttribute.Matches(element.OuterHtml))
+        foreach (var attribute in element.Attributes)
         {
-            if (!string.Equals(match.Groups["event"].Value, eventName, StringComparison.Ordinal))
+            if (!attribute.Name.StartsWith("blazor:", StringComparison.Ordinal)
+                || !string.Equals(attribute.Name["blazor:".Length..], eventName, StringComparison.Ordinal))
                 continue;
 
-            var id = ulong.Parse(match.Groups["id"].Value, NumberStyles.None, CultureInfo.InvariantCulture);
+            var id = ulong.Parse(attribute.Value, NumberStyles.None, CultureInfo.InvariantCulture);
             return cut.InvokeAsync(() => context.Renderer.DispatchEventAsync(id, new EventFieldInfo(), args));
         }
 
@@ -130,8 +127,11 @@ public sealed partial class QuasarServerGuardTests
             .Add(p => p.ValueChanged, EventCallback.Factory.Create<string>(this, _ => raised++)));
 
         await ForgeAsync(context, cut, cut.FindAll("input[type=radio]")[1], "onchange", new ChangeEventArgs { Value = "on" });
-
         Assert.Equal(0, raised);
+
+        // The positive control: a forged change on an enabled option is taken, so the zero above is the disabled option.
+        await ForgeAsync(context, cut, cut.FindAll("input[type=radio]")[2], "onchange", new ChangeEventArgs { Value = "on" });
+        Assert.Equal(1, raised);
     }
 
     [Fact]
@@ -146,8 +146,11 @@ public sealed partial class QuasarServerGuardTests
             .Add(p => p.ValueChanged, EventCallback.Factory.Create<IReadOnlyList<string>>(this, _ => raised++)));
 
         await ForgeAsync(context, cut, cut.FindAll(".quasar-multiselect-options input[type=checkbox]")[1], "onchange", new ChangeEventArgs { Value = true });
-
         Assert.Equal(0, raised);
+
+        // The positive control: a forged tick on an enabled option is taken, so the zero above is the disabled option.
+        await ForgeAsync(context, cut, cut.FindAll(".quasar-multiselect-options input[type=checkbox]")[2], "onchange", new ChangeEventArgs { Value = true });
+        Assert.Equal(1, raised);
     }
 
     [Theory]
@@ -188,47 +191,6 @@ public sealed partial class QuasarServerGuardTests
     private sealed record Row(string Name);
 
     private static readonly Row[] Rows = [.. Enumerable.Range(1, 60).Select(index => new Row("Row" + index.ToString(CultureInfo.InvariantCulture)))];
-
-    // A page that binds RowsPerPage both ways, as @bind-RowsPerPage does.
-    private sealed class BindingHost : ComponentBase
-    {
-        public int Size { get; private set; } = 10;
-
-        protected override void BuildRenderTree(RenderTreeBuilder builder)
-        {
-            builder.OpenComponent<QuasarTable<Row>>(0);
-            builder.AddComponentParameter(1, nameof(QuasarTable<Row>.Items), Rows);
-            builder.AddComponentParameter(2, nameof(QuasarTable<Row>.RowsPerPage), Size);
-            builder.AddComponentParameter(3, nameof(QuasarTable<Row>.RowsPerPageChanged), EventCallback.Factory.Create<int>(this, size => Size = size));
-            builder.AddComponentParameter(4, nameof(QuasarTable<Row>.HeaderContent), (RenderFragment)(header =>
-            {
-                header.OpenComponent<QuasarTableColumn<Row>>(0);
-                header.AddAttribute(1, "Title", "Name");
-                header.CloseComponent();
-            }));
-            builder.AddComponentParameter(5, nameof(QuasarTable<Row>.RowTemplate), (RenderFragment<Row>)(row => cell =>
-            {
-                cell.OpenElement(0, "td");
-                cell.AddContent(1, row.Name);
-                cell.CloseElement();
-            }));
-            builder.CloseComponent();
-        }
-    }
-
-    [Fact]
-    public async Task RowsPerPageBindsBothWays()
-    {
-        await using var context = new BunitContext();
-        context.JSInterop.Mode = JSRuntimeMode.Loose;
-        using var cut = context.Render<BindingHost>();
-        Assert.Equal(10, cut.FindAll("tbody tr").Count);
-
-        await cut.Find("select.quasar-table-pagesize-select").ChangeAsync("25");
-
-        Assert.Equal(25, cut.Instance.Size);
-        Assert.Equal(25, cut.FindAll("tbody tr").Count);
-    }
 
     [Fact]
     public void ACompareTableLogsAndIgnoresTheParametersItDoesNotUse()

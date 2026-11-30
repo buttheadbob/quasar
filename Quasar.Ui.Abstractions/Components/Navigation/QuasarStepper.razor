@@ -3,6 +3,7 @@
 @using Quasar.Ui
 @implements IDisposable
 @inject IJSRuntime Js
+@inject IServiceProvider QuasarServices
 
 <ol @attributes="AdditionalAttributes"
     class="quasar-stepper @(Orientation == QuasarOrientation.Vertical ? "is-vertical" : null) @Class"
@@ -30,7 +31,7 @@
             }
             else
             {
-                <div class="@(view.Step.Disabled ? "quasar-step-body is-disabled" : "quasar-step-body")" title="@view.Reason">@view.PlainBody</div>
+                <div class="@(view.Step.Disabled ? "quasar-step-body is-disabled" : "quasar-step-body")">@view.PlainBody</div>
             }
         </li>
     }
@@ -248,9 +249,20 @@
 
     private string PanelId => $"{_baseId}-panel";
 
+    private QuasarWarnings? _warnings;
+
+    // Reports mistakes in the page's parameters to the host's log, once per mistake; created on the first one.
+    private QuasarWarnings Warnings => _warnings ??= new QuasarWarnings(QuasarServices, GetType());
+
     /// <inheritdoc />
     protected override void OnParametersSet()
     {
+        if (ShowButtons && !ActiveIndexChanged.HasDelegate)
+        {
+            Warnings.Once("buttons",
+                "Quasar QuasarStepper: ShowButtons is on but ActiveIndexChanged has no handler, so Back and Next cannot move the stepper. Bind ActiveIndex with @bind-ActiveIndex or handle ActiveIndexChanged.");
+        }
+
         var steps = Steps;
         if (!SameSteps(steps))
         {

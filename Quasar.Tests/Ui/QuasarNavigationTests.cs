@@ -137,7 +137,7 @@ public sealed class QuasarNavigationTests
 
         Assert.True(cut.Find("details").HasAttribute("open"));
 
-        cut.Find("summary").Click();
+        cut.Find("summary").TriggerEvent("onquasardisclosuretoggle", EventArgs.Empty);
 
         Assert.False(open);
         Assert.False(cut.Find("details").HasAttribute("open"));

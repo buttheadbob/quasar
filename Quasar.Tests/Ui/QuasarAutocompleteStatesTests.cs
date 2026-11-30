@@ -229,7 +229,7 @@ public sealed class QuasarAutocompleteStatesTests
     [Fact]
     public async Task ASlowSearchShowsTheSearchingRowAndMarksTheListBusy()
     {
-        var release = new TaskCompletionSource<IEnumerable<string>>();
+        var release = new TaskCompletionSource<IEnumerable<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var context = new BunitContext();
         using var cut = Render(context, p => p.Add(x => x.SearchingDelay, 0), (text, token) => release.Task.WaitAsync(token));
 
@@ -243,7 +243,7 @@ public sealed class QuasarAutocompleteStatesTests
         });
 
         release.SetResult(Commands);
-        await typing;
+        await typing.WaitAsync(QuasarTestWait.Gate, TimeProvider.System);
         await cut.WaitForAssertionAsync(() =>
         {
             Assert.Empty(cut.FindAll("li.is-searching"));
@@ -255,8 +255,8 @@ public sealed class QuasarAutocompleteStatesTests
     [Fact]
     public async Task ASearchThatFinishesAfterTheFieldWasRemovedDoesNothingAndDoesNotThrow()
     {
-        var release = new TaskCompletionSource<IEnumerable<string>>();
-        var started = new TaskCompletionSource();
+        var release = new TaskCompletionSource<IEnumerable<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var reads = 0;
         await using var context = new BunitContext();
         using var cut = Render(context, p => p.Add(x => x.SearchingDelay, -1), async (text, token) =>
@@ -285,8 +285,8 @@ public sealed class QuasarAutocompleteStatesTests
     [Fact]
     public async Task ASearchThatFinishesOnAMountedFieldReadsItsResult()
     {
-        var release = new TaskCompletionSource<IEnumerable<string>>();
-        var started = new TaskCompletionSource();
+        var release = new TaskCompletionSource<IEnumerable<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var reads = 0;
         await using var context = new BunitContext();
         using var cut = Render(context, p => p.Add(x => x.SearchingDelay, -1), async (text, token) =>
@@ -432,7 +432,7 @@ public sealed class QuasarAutocompleteStatesTests
     [Fact]
     public async Task ASlowOlderSearchNeverOverwritesANewerOne()
     {
-        var slow = new TaskCompletionSource<IEnumerable<string>>();
+        var slow = new TaskCompletionSource<IEnumerable<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var context = new BunitContext();
         using var cut = Render(context, search: (text, token) => text == "/s" ? slow.Task : Search(text, token));
 
@@ -450,7 +450,7 @@ public sealed class QuasarAutocompleteStatesTests
     [Fact]
     public async Task AnInterruptedSearchDoesNotLeaveTheSearchingRowToComeBack()
     {
-        var release = new TaskCompletionSource<IEnumerable<string>>();
+        var release = new TaskCompletionSource<IEnumerable<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var calls = 0;
         await using var context = new BunitContext();
         using var cut = Render(
@@ -472,7 +472,7 @@ public sealed class QuasarAutocompleteStatesTests
         Assert.Empty(cut.FindAll("li.is-searching"));
         Assert.Null(cut.Find("ul[role=listbox]").GetAttribute("aria-busy"));
         release.SetResult(Commands);
-        await typing;
+        await typing.WaitAsync(QuasarTestWait.Gate, TimeProvider.System);
     }
 
     [Theory]
@@ -480,7 +480,7 @@ public sealed class QuasarAutocompleteStatesTests
     [InlineData("Tab")]
     public async Task DismissingWhileASearchRunsKeepsTheListClosedWhenItFinishes(string key)
     {
-        var release = new TaskCompletionSource<IEnumerable<string>>();
+        var release = new TaskCompletionSource<IEnumerable<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var context = new BunitContext();
 
         // This search ignores its token, so only the component can stop its answer from opening the list.

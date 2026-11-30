@@ -89,8 +89,23 @@
 
     // A data grid row in its edit form (data-quasar-editing) ends the edit on Escape, in Blazor, which handles the key after
     // this script and cannot cancel it for one key only. That press is the row's, so a dialog or drawer around it stays.
-    function inEditingRow(target) {
-        return target instanceof Element && target.closest('[data-quasar-editing="true"]') !== null;
+    // Blazor re-renders right after its handler, so by the time the window listeners run the row can already be out of its
+    // edit form and the target replaced. The row is therefore recorded for the key event before Blazor sees it, in a capture
+    // listener on the document.
+    const editingRowOfKey = new WeakMap();
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || !(event.target instanceof Element))
+            return;
+        const row = event.target.closest('[data-quasar-editing="true"]');
+        if (row)
+            editingRowOfKey.set(event, row);
+    }, true);
+
+    // The row the Escape key event belongs to while it is in its edit form: the one recorded before Blazor handled the key,
+    // else the one the target sits in now. Null when the key is not a row's.
+    function editingRowOf(event) {
+        return editingRowOfKey.get(event)
+            ?? (event.target instanceof Element ? event.target.closest('[data-quasar-editing="true"]') : null);
     }
 
     /**
@@ -369,6 +384,8 @@
         }
     }
 
+    const descriptionSelector = "[data-quasar-dialog-description]";
+
     /**
      * Points aria-describedby at the dialog's description element and keeps it
      * valid when Blazor renders or replaces the body after the dialog opens.
@@ -379,7 +396,7 @@
         if (state.notified || !dialog.isConnected)
             return;
 
-        const description = dialog.querySelector("[data-quasar-dialog-description]");
+        const description = dialog.querySelector(descriptionSelector);
         const hasText = description && description.textContent.trim().length > 0;
         const current = dialog.getAttribute("aria-describedby");
 
@@ -470,7 +487,8 @@
                 return;
             }
 
-            if (!(event.target instanceof Element) || !dialog.contains(event.target))
+            const editingRow = editingRowOf(event);
+            if (!(event.target instanceof Element && dialog.contains(event.target)) && !(editingRow && dialog.contains(editingRow)))
                 return;
             // Escape that closes an open menu or popover inside the dialog belongs to that popup: the browser closes it
             // after this listener, so the key is neither cancelled (the popup would stay open) nor used to close the dialog.
@@ -478,7 +496,7 @@
                 return;
             // A locked dialog, or a grid row that ends its edit on this press: the key is cancelled, so the browser does
             // not close a modal dialog either.
-            if (options.closeOnEscapeKey === false || inEditingRow(event.target)) {
+            if (options.closeOnEscapeKey === false || editingRow) {
                 event.preventDefault();
                 return;
             }
@@ -517,8 +535,26 @@
         states.set(dialog, state);
 
         syncDescription(dialog, state);
-        state.descriptionObserver = new MutationObserver(
-            () => syncDescription(dialog, state));
+
+        // Only a change that can alter the description is worth a scan of the whole dialog: a node that is or holds a
+        // description was added or removed, or a change happened in the description itself. Blazor renders the rest of a
+        // dialog, a grid inside it included, without making this scan again.
+        const inDescription = (target) => {
+            const element = target instanceof Element ? target : target.parentElement;
+            return element instanceof Element && element.closest(descriptionSelector) !== null;
+        };
+        const holdsDescription = (node) =>
+            node instanceof Element && (node.matches(descriptionSelector)
+                || (node.firstElementChild !== null && node.querySelector(descriptionSelector) !== null));
+        state.descriptionObserver = new MutationObserver((mutations) => {
+            const mayChange = mutations.some((mutation) =>
+                inDescription(mutation.target)
+                || (mutation.type === "childList"
+                    && (Array.from(mutation.addedNodes).some(holdsDescription)
+                        || Array.from(mutation.removedNodes).some(holdsDescription))));
+            if (mayChange)
+                syncDescription(dialog, state);
+        });
         state.descriptionObserver.observe(dialog, {
             childList: true,
             characterData: true,
@@ -640,6 +676,13 @@
         const dialog = active && typeof active.closest === 'function' ? active.closest('dialog[open]') : null;
         if (dialog)
             return dialog;
+
+        // The top modal dialog is the last one this script opened; the last one in document order can sit below it.
+        for (let index = openModals.length - 1; index >= 0; index--) {
+            const element = openModals[index].element;
+            if (element.isConnected && element.open)
+                return element;
+        }
 
         try {
             const modals = document.querySelectorAll('dialog:modal');
@@ -817,6 +860,22 @@
             }
         });
 
+        // Keys pressed in the tab bar that the tab bar does not use are kept from the component: its key handler would send
+        // each of them to the server, which then draws the tabs and the shown panel again for a key that changes nothing.
+        // The tab bar acts on the plain arrows, Home, End and Delete, and Escape stays with a tooltip in it and with the
+        // dialog around it; everything else (typing, Tab, Shift, a chord) stops here.
+        const tabOwnKeys = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'Delete']);
+        document.addEventListener('keydown', (event) => {
+            const target = event.target;
+            if (!(target instanceof Element) || !target.closest('.quasar-tablist'))
+                return;
+
+            if (event.key === 'Escape' || (tabOwnKeys.has(event.key) && plainKey(event)))
+                return;
+
+            event.stopPropagation();
+        }, true);
+
         // Capturing, because pointerleave does not bubble.
         document.addEventListener('pointerleave', (event) => {
             if (event.target instanceof Element && event.target.classList.contains('quasar-tip'))
@@ -858,6 +917,58 @@
             }
         });
 
+        // A click on the summary of a QuasarDisclosure. The component toggles from the quasardisclosuretoggle event, so the
+        // browser's own toggle is cancelled and cannot reverse it. A click inside a link, button, field or other native
+        // control placed in the summary is that control's own and keeps its default action. A click inside a custom control
+        // (an element with a control role or a tabindex) has no default action of its own, so it is cancelled too, to keep the
+        // browser from toggling the details; its own handlers still run and it does not toggle the disclosure. A click that
+        // ends a drag selection of the summary's text toggles nothing.
+        const nativeControls = 'a[href], button, input, select, textarea, label, audio[controls], video[controls], [contenteditable]:not([contenteditable="false"])';
+        const customControls = '[role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="tab"]';
+        // 'native' when a native control holds the target, 'custom' when only a custom control does, otherwise null.
+        const summaryControlKind = (target, summary) => {
+            let kind = null;
+            for (let node = target; node && node !== summary; node = node.parentElement) {
+                if (node.matches(nativeControls))
+                    return 'native';
+                if (node.matches(customControls) || (node.hasAttribute('tabindex') && node.tabIndex >= 0))
+                    kind = 'custom';
+            }
+            return kind;
+        };
+        // Whether text of the summary was already selected when the mouse button went down: a click on selected text is a
+        // plain click, while a selection that appears during the press was made by dragging.
+        let selectedAtPress = false;
+        const summarySelected = (summary) => {
+            const selection = window.getSelection();
+            return !!selection && !selection.isCollapsed && summary.contains(selection.anchorNode) && summary.contains(selection.focusNode);
+        };
+        document.addEventListener('mousedown', (event) => {
+            const summary = event.target instanceof Element ? event.target.closest('summary.quasar-disclosure-summary') : null;
+            selectedAtPress = !!summary && summarySelected(summary);
+        }, true);
+        document.addEventListener('click', (event) => {
+            const target = event.target;
+            if (!(target instanceof Element))
+                return;
+            const summary = target.closest('summary.quasar-disclosure-summary');
+            if (!summary)
+                return;
+            const kind = summaryControlKind(target, summary);
+            if (kind === 'native')
+                return;
+            event.preventDefault();
+            if (kind === 'custom')
+                return;
+            const pressed = event.detail > 0 && selectedAtPress;
+            selectedAtPress = false;
+            // A keyboard or script click (detail 0) is a plain click, even when text in the summary is selected: only a
+            // selection left by a mouse press toggles nothing.
+            if (event.detail > 0 && !pressed && summarySelected(summary))
+                return;
+            summary.dispatchEvent(new CustomEvent('quasardisclosuretoggle', { bubbles: true }));
+        });
+
         // The toggle event does not bubble, so listen while it is captured.
         document.addEventListener('toggle', (event) => {
             const menu = event.target;
@@ -869,7 +980,7 @@
             // that attribute and is not reported back.
             if (menu instanceof HTMLDetailsElement && menu.classList.contains('quasar-disclosure')) {
                 if (menu.open !== (menu.getAttribute('data-quasar-open') === 'true'))
-                    menu.dispatchEvent(new CustomEvent(menu.open ? 'quasardisclosureopen' : 'quasardisclosureclose', { bubbles: true }));
+                    (menu.querySelector(':scope > summary') ?? menu).dispatchEvent(new CustomEvent(menu.open ? 'quasardisclosureopen' : 'quasardisclosureclose', { bubbles: true }));
                 return;
             }
 
@@ -958,6 +1069,11 @@
             // same character. The same rule runs on the server when the value commits.
             if (target.hasAttribute('data-quasar-mask')) {
                 const mask = target.getAttribute('data-quasar-mask') || '';
+                // An empty mask formats nothing. Returning leaves the text and the caret alone; without this the caret
+                // below would move to the front on every keystroke.
+                if (!mask)
+                    return;
+
                 const caret = target.selectionStart ?? target.value.length;
                 const typedBefore = slotCharsIn(mask, applyMask(mask, target.value.slice(0, caret)));
                 const formatted = applyMask(mask, target.value);
@@ -1182,7 +1298,7 @@
 
             const drawer = document.querySelector('[data-quasar-drawer][data-overlay-open]');
             const popoverOpen = () => { try { return drawer.querySelector(':popover-open') !== null; } catch { return false; } };
-            if (drawer && !event.defaultPrevented && !popoverOpen() && !inEditingRow(event.target)) {
+            if (drawer && !event.defaultPrevented && !popoverOpen() && !editingRowOf(event)) {
                 event.preventDefault();
                 setDrawer(drawer, false);
             }
@@ -1206,7 +1322,8 @@
                 return;
 
             const holdsPart = (node) =>
-                node instanceof Element && (node.matches(drawerParts) || node.querySelector(drawerParts) !== null);
+                node instanceof Element && (node.matches(drawerParts)
+                    || (node.firstElementChild !== null && node.querySelector(drawerParts) !== null));
             const relevant = mutations.some((mutation) => mutation.type === 'attributes'
                 ? mutation.target instanceof Element && mutation.target.hasAttribute('data-quasar-drawer')
                 : Array.from(mutation.addedNodes).some(holdsPart) || Array.from(mutation.removedNodes).some(holdsPart));
@@ -1315,6 +1432,10 @@
         if (!(target instanceof Element) || event.ctrlKey || event.metaKey || event.altKey)
             return;
 
+        // Only the two arrows need the direction below, so no other key press reads a computed style.
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')
+            return;
+
         // In a right-to-left page the submenu opens towards the left, so the two arrows swap.
         const rtl = getComputedStyle(target).direction === 'rtl';
         const openKey = rtl ? 'ArrowLeft' : 'ArrowRight';
@@ -1343,7 +1464,12 @@
             const parent = menu && menu.parentElement ? menu.parentElement.closest('[data-quasar-menu]') : null;
             if (menu && parent) {
                 event.preventDefault();
-                menu.hidePopover();
+                try {
+                    menu.hidePopover();
+                } catch {
+                    // A menu that is not a popover, or one that has left the page, has nothing to close.
+                }
+
                 const owner = window.quasarUi.popoverOwner(menu);
                 if (owner instanceof HTMLElement)
                     owner.focus();
@@ -1364,8 +1490,14 @@
         if (menu) {
             menu.querySelectorAll('[data-quasar-submenu]').forEach((other) => {
                 const panel = other !== row ? document.getElementById(other.getAttribute('aria-controls') || '') : null;
-                if (panel && panel.dataset.quasarHoverOpen && popoverOpen(panel))
+                if (!panel || !panel.dataset.quasarHoverOpen || !popoverOpen(panel))
+                    return;
+
+                try {
                     panel.hidePopover();
+                } catch {
+                    // A menu that is not a popover, or one that has left the page, has nothing to close.
+                }
             });
         }
 
@@ -1378,7 +1510,12 @@
             return;
 
         panel.dataset.quasarHoverOpen = '1';
-        panel.showPopover();
+        try {
+            panel.showPopover();
+        } catch {
+            // A menu that is not a popover, or one that has left the page, cannot be opened.
+            delete panel.dataset.quasarHoverOpen;
+        }
     });
 
     // A click on a submenu item that hovering has already opened keeps it open and moves into it.
@@ -1403,12 +1540,15 @@
     // macOS) would close the menu again when the button comes up, because a popover shown inside a
     // pointer press is light dismissed by its release. So the menu waits for the release.
     let pointerIsDown = false;
+    // Drops the menu that is waiting for the button release, if there is one.
+    let cancelPendingMenu = null;
     for (const name of ['pointerdown', 'pointerup', 'pointercancel'])
         document.addEventListener(name, (event) => { pointerIsDown = event.type === 'pointerdown'; }, true);
     // A release can be lost (the window lost focus during the press), and a keyboard-origin context menu (the menu key,
-    // Shift+F10) would then wait for a release that never comes. A key press or a lost focus means no press is in progress.
-    document.addEventListener('keydown', () => { pointerIsDown = false; }, true);
-    window.addEventListener('blur', () => { pointerIsDown = false; });
+    // Shift+F10) would then wait for a release that never comes. A key press or a lost focus means no press is in progress,
+    // and a menu still waiting for the release is dropped, so an unrelated later release does not open it.
+    document.addEventListener('keydown', () => { pointerIsDown = false; cancelPendingMenu?.(); }, true);
+    window.addEventListener('blur', () => { pointerIsDown = false; cancelPendingMenu?.(); });
 
     document.addEventListener('contextmenu', (event) => {
         const target = event.target;
@@ -1436,21 +1576,32 @@
         };
         const open = () => {
             place(x, y);
-            if (popoverOpen(menu))
-                menu.hidePopover();
-            menu.showPopover();
+            try {
+                if (popoverOpen(menu))
+                    menu.hidePopover();
+                menu.showPopover();
+            } catch {
+                // A menu that is not a popover, or one removed before the deferred open ran, cannot be shown.
+                return;
+            }
 
             // Keep the menu inside the window.
             const box = menu.getBoundingClientRect();
             place(x + Math.min(0, window.innerWidth - box.right - 4), y + Math.min(0, window.innerHeight - box.bottom - 4));
         };
 
+        cancelPendingMenu?.();
         if (pointerIsDown) {
-            const afterPress = () => {
+            const stopWaiting = () => {
                 document.removeEventListener('pointerup', afterPress, true);
                 document.removeEventListener('pointercancel', afterPress, true);
+                cancelPendingMenu = null;
+            };
+            const afterPress = () => {
+                stopWaiting();
                 setTimeout(open, 0);
             };
+            cancelPendingMenu = stopWaiting;
             document.addEventListener('pointerup', afterPress, true);
             document.addEventListener('pointercancel', afterPress, true);
         } else {
@@ -1518,8 +1669,10 @@
 
     // The host adds the panel's address in front of its own storage keys (quasar-configs.js, panelStorageKey), so two panels on
     // one origin do not share them. The saved table views use the same prefix: the same StateKey in two panels is two views.
-    // The host's own page, served from the root, keeps the key as it is.
-    const panelKey = (key) => new URL(document.baseURI).pathname === '/' ? key : document.baseURI + key;
+    // The host's own page, served from the root, keeps the key as it is. A page without that script uses the same rule here.
+    const panelKey = (key) => typeof window.panelStorageKey === 'function'
+        ? window.panelStorageKey(key)
+        : (new URL(document.baseURI).pathname === '/' ? key : document.baseURI + key);
 
     // Browser storage can be missing or blocked, so every call guards itself.
     window.quasarUi.readLocal = (key) => {
@@ -1690,6 +1843,23 @@
         cell.focus();
     };
 
+    // The wrapper and the active cell are both tab stops, so tabbing back into the table from before it would land on the
+    // wrapper and the next arrow key would start from the first cell. The wrapper hands focus to the cell that was active
+    // instead, which keeps the reader's place. Focus that comes from inside the table (Shift+Tab out of the cell) is not
+    // sent back, so the table can still be left backwards.
+    document.addEventListener('focusin', (event) => {
+        const host = event.target;
+        if (!(host instanceof Element) || !host.matches('[data-quasar-cellnav]'))
+            return;
+
+        if (event.relatedTarget instanceof Node && host.contains(event.relatedTarget))
+            return;
+
+        const active = host.querySelector('[data-quasar-cell-active]');
+        if (active && active.isConnected && visible(active))
+            active.focus();
+    });
+
     // A windowed table draws only the rows (or record columns) in view, so a key can name an item that is not in the page
     // yet. The table marks itself with data-quasar-win-count (how many items there are) and data-quasar-win-axis. The
     // keys then scroll the item into view, wait for the table to draw it (a server table may have to fetch it first), and
@@ -1714,16 +1884,25 @@
 
     const pause = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 50)));
 
+    // One reach per table: a key press replaces the loop an earlier press started, so holding a key at the last drawn row
+    // starts one loop and not one more per key repeat. The loop also stops when its table has left the page.
+    const pendingReach = new WeakMap();
+
     // Scrolls until the item is drawn, then focuses the cell. Gives up after a few seconds; the reader's own scroll wins
     // when they scroll or move focus in the meantime.
     const reachItem = async (host, win, cell, targetIndex, columnIndex) => {
+        const token = {};
+        pendingReach.set(host, token);
         const scroller = host.querySelector('.quasar-table-viewport') ?? host;
         const row = cell.parentElement;
         const startFocus = document.activeElement;
         const rtl = isRtl(scroller);
         const deadline = performance.now() + 5000;
 
-        while (performance.now() < deadline) {
+        while (host.isConnected && performance.now() < deadline) {
+            if (pendingReach.get(host) !== token)
+                return;
+
             if (document.activeElement !== startFocus && document.activeElement !== document.body)
                 return;
 
@@ -1969,7 +2148,8 @@
 
 // Windowing for long tables: the table draws only the rows (or record columns) in view. This reports how far a scroll
 // container has scrolled and how big it is, measures the items that are drawn, and shifts the scroll position when the
-// measurements move the content under the reader's eyes. One watcher per table, and no per-row work.
+// measurements move the content under the reader's eyes. One watcher per table; a scroll reads a few items, a draw reads
+// every drawn item, and only the sizes that changed are reported to the component.
 (function installWindowing() {
     window.quasarUi = window.quasarUi || {};
     const watchers = new Map();
@@ -2001,23 +2181,73 @@
                 return;
 
             const horizontal = axis === 'x';
-            const watcher = { element, frame: 0, observer: null, mutations: null, schedule: null, onScroll: null, busy: false, pending: false, anchor: null };
+            const watcher = { element, frame: 0, observer: null, mutations: null, schedule: null, onScroll: null, busy: false, pending: false, anchor: null, anchorItem: null, sizes: new Map() };
 
             // The first item in view, and how far it sits from the edge. When the table draws other items and the content
             // moves, the scroll position is put back so that item stays where the reader sees it. The mutation observer
             // runs before the next paint, so nothing visibly jumps.
+            const reaches = (rect, edge) => (horizontal ? rect.right : rect.bottom) > edge + 1;
+            const neighbour = (item, step) => {
+                for (let other = step > 0 ? item.nextElementSibling : item.previousElementSibling; other;
+                    other = step > 0 ? other.nextElementSibling : other.previousElementSibling) {
+                    if (other.hasAttribute('data-quasar-win-index'))
+                        return other;
+                }
+
+                return null;
+            };
+            const setAnchor = (item, rect, edge) => {
+                const offset = (horizontal ? rect.left : rect.top) - edge;
+                if (watcher.anchor && item === watcher.anchorItem) {
+                    watcher.anchor.offset = offset;
+                    return;
+                }
+
+                watcher.anchorItem = item;
+                watcher.anchor = { index: item.getAttribute('data-quasar-win-index'), offset };
+            };
             const capture = () => {
                 const box = element.getBoundingClientRect();
                 const edge = horizontal ? box.left : box.top;
-                for (const item of element.querySelectorAll('[data-quasar-win-index]')) {
-                    const rect = item.getBoundingClientRect();
-                    if ((horizontal ? rect.right : rect.bottom) > edge + 1) {
-                        watcher.anchor = { index: item.getAttribute('data-quasar-win-index'), offset: (horizontal ? rect.left : rect.top) - edge };
+
+                // Start from the item that was first in view at the last scroll and move to its neighbours, so a scroll looks
+                // at a few items instead of every drawn one. Items that are not siblings fall back to a full scan.
+                let item = watcher.anchorItem;
+                if (item && item.isConnected && element.contains(item) && item.hasAttribute('data-quasar-win-index')) {
+                    let rect = item.getBoundingClientRect();
+                    if (reaches(rect, edge)) {
+                        for (let before = neighbour(item, -1); before; before = neighbour(item, -1)) {
+                            const beforeRect = before.getBoundingClientRect();
+                            if (!reaches(beforeRect, edge))
+                                break;
+                            item = before;
+                            rect = beforeRect;
+                        }
+
+                        setAnchor(item, rect, edge);
+                        return;
+                    }
+
+                    for (let after = neighbour(item, 1); after; after = neighbour(item, 1)) {
+                        item = after;
+                        rect = item.getBoundingClientRect();
+                        if (reaches(rect, edge)) {
+                            setAnchor(item, rect, edge);
+                            return;
+                        }
+                    }
+                }
+
+                for (const candidate of element.querySelectorAll('[data-quasar-win-index]')) {
+                    const rect = candidate.getBoundingClientRect();
+                    if (reaches(rect, edge)) {
+                        setAnchor(candidate, rect, edge);
                         return;
                     }
                 }
 
                 watcher.anchor = null;
+                watcher.anchorItem = null;
             };
 
             const restore = () => {
@@ -2083,16 +2313,43 @@
 
         detach,
 
-        // The sizes of the drawn items, as a flat list of index, size, index, size. Placeholders are not measured.
-        measure(id, axis) {
+        // The sizes of the drawn items, as a flat list of index, size, index, size. Placeholders are not measured. A caller
+        // that asks for changed sizes only gets the ones that differ from what the watcher last reported: the component keeps
+        // them, and each pair otherwise costs an interop call, a SetSize call and a dictionary read per drawn row. Every item
+        // is still measured, because a row's own content can change its height without the container resizing. `false`
+        // reports every drawn item again, for a table that dropped its sizes (a new estimate, or a list that shrank). A caller
+        // that says nothing (a list box) gets every item and leaves the cache alone.
+        measure(id, axis, changedOnly) {
             const element = document.getElementById(id);
             if (!element || sizeOf(element, axis) === 0)
                 return [];
 
+            const watcher = watchers.get(id);
+            const tracksSizes = watcher !== undefined && changedOnly !== undefined;
+            if (tracksSizes && !changedOnly)
+                watcher.sizes.clear();
+
             const result = [];
             element.querySelectorAll('[data-quasar-win-index]:not(.quasar-table-placeholder)').forEach((item) => {
                 const rect = item.getBoundingClientRect();
-                result.push(Number(item.getAttribute('data-quasar-win-index')), axis === 'x' ? rect.width : rect.height);
+                const index = Number(item.getAttribute('data-quasar-win-index'));
+                const size = axis === 'x' ? rect.width : rect.height;
+
+                if (tracksSizes) {
+                    // The same half-pixel tolerance the component applies, so a skipped pair could not have changed it.
+                    const reported = watcher.sizes.get(index);
+                    if (changedOnly && reported !== undefined && Math.abs(reported - size) < 0.5)
+                        return;
+
+                    // A table scrolled through completely would keep one entry per item; the component has the same sizes,
+                    // so the cache is dropped rather than held for ever. The next draw reports every drawn item once.
+                    if (watcher.sizes.size > 20000)
+                        watcher.sizes.clear();
+
+                    watcher.sizes.set(index, size);
+                }
+
+                result.push(index, size);
             });
             return result;
         },
@@ -2136,10 +2393,11 @@
     }, true);
 })();
 
-// Moving a column with the keyboard: Alt and the arrow on a heading that can be moved (data-quasar-move-keys). Alt and Left or
-// Right is also the browser's Back and Forward, so the key is taken from the browser here; the table's own handler still
-// moves the column. A key typed in a box inside the heading (the filter) is not a request to move the column and does not
-// reach the table's handler, and keeps its own meaning.
+// Moving a column with the keyboard: Alt and the arrow on a heading that can be moved (data-quasar-move-keys) raises
+// quasarmovecolumnleft, right, up or down on the heading, which the heading listens for only while it can move. The heading
+// keeps no key handler of its own, so a key typed in a filter box or pressed on a sort button inside it never reaches the
+// server. Alt and Left or Right is also the browser's Back and Forward, so the key is taken from the browser here. A key
+// typed in a box inside the heading (the filter) is not a request to move the column and keeps its own meaning.
 (function installColumnMoveKeys() {
     const arrows = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
 
@@ -2151,10 +2409,18 @@
         if (!heading)
             return;
 
-        if (event.target.closest('input, select, textarea'))
+        if (event.target.closest('input, select, textarea')) {
             event.stopPropagation();
-        else
-            event.preventDefault();
+            return;
+        }
+
+        event.preventDefault();
+        const name = event.key === 'ArrowLeft' ? 'left'
+            : event.key === 'ArrowRight' ? 'right'
+                : event.key === 'ArrowUp' ? 'up' : 'down';
+        // It bubbles to the document, where the component's event handler is delegated to; the heading acts on the arrows of
+        // its own axis only.
+        heading.dispatchEvent(new CustomEvent('quasarmovecolumn' + name, { bubbles: true }));
     }, true);
 })();
 
@@ -2567,8 +2833,10 @@
         if (node.matches(anyTip))
             found.add(node);
 
-        for (const tip of node.querySelectorAll(anyTip))
-            found.add(tip);
+        // A node with no element children holds no tip below it.
+        if (node.firstElementChild !== null)
+            for (const tip of node.querySelectorAll(anyTip))
+                found.add(tip);
 
         const host = node.parentElement ? node.parentElement.closest(anyTip) : null;
         if (host)
@@ -2674,8 +2942,10 @@
             return;
 
         // Only a press made inside an open tip (focus on its control or the wrapper) is the tip's: an Escape meant for a menu or
-        // dialog elsewhere is left to that popup.
+        // dialog elsewhere is left to that popup. A press on the page itself (focus on the body, which is where a mouse click
+        // on a button leaves it in some browsers) dismisses the tips a click opened.
         const target = event.target instanceof Node ? event.target : null;
+        const onPage = target === document.body || target === document.documentElement;
         let closed = false;
         for (const tip of Array.from(opened)) {
             if (!tip.isConnected) {
@@ -2683,7 +2953,7 @@
                 continue;
             }
 
-            if (!target || !tip.contains(target))
+            if (!onPage && (!target || !tip.contains(target)))
                 continue;
 
             if (tip.hasAttribute(open))
@@ -3086,4 +3356,66 @@ window.quasarUi.focusFirstInvalid = (id) => {
     document.addEventListener('load', (event) => {
         avatarOf(event)?.removeAttribute('data-quasar-image-failed');
     }, true);
+})();
+
+// Toast focus: the element that had focus when a toast was drawn (the control that raised it) is remembered, so a toast
+// that holds focus can give it back when the toast goes. Removing the focused Dismiss or action button would otherwise
+// leave focus on the page body. A WeakMap keyed by the toast element needs no cleanup when a toast goes away.
+(function installToastFocus() {
+    window.quasarUi = window.quasarUi || {};
+    const openers = new WeakMap();
+
+    // The toast is drawn in the render the push caused, so the element that has focus then is the element that raised it.
+    const record = (toast) => {
+        if (openers.has(toast))
+            return;
+
+        const active = document.activeElement;
+        openers.set(toast, active instanceof Element && !toast.contains(active) ? active : null);
+    };
+
+    // Gives the opener its focus back. Without a recorded opener, or when the opener is gone or can no longer take focus, a
+    // closing tab or a removed control leaves the body, which is where the browser puts focus when the focused element goes.
+    window.quasarUi.toastRestoreFocus = (toast) => {
+        if (!(toast instanceof Element) || !openers.has(toast))
+            return;
+
+        const opener = openers.get(toast);
+        openers.delete(toast);
+        if (opener instanceof Element && opener.isConnected && typeof opener.focus === 'function') {
+            opener.focus();
+            if (document.activeElement === opener)
+                return;
+        }
+
+        if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body)
+            document.activeElement.blur();
+    };
+
+    const start = () => {
+        if (!document.body)
+            return;
+
+        for (const toast of document.querySelectorAll('.quasar-toast'))
+            record(toast);
+
+        new MutationObserver((mutations) => {
+            for (const mutation of mutations) {
+                for (const node of mutation.addedNodes) {
+                    if (!(node instanceof Element))
+                        continue;
+
+                    if (node.matches('.quasar-toast'))
+                        record(node);
+                    for (const toast of node.querySelectorAll('.quasar-toast'))
+                        record(toast);
+                }
+            }
+        }).observe(document.body, { childList: true, subtree: true });
+    };
+
+    if (document.readyState === 'loading')
+        document.addEventListener('DOMContentLoaded', start);
+    else
+        start();
 })();

@@ -1,11 +1,11 @@
 @namespace Quasar.Ui.Components
 @inherits QuasarStyledComponent
 
-@* The extra attributes come first, so the control's own aria-hidden wins; a style passed as an extra attribute is joined to the
-   control's own width and height. *@
+@* The extra attributes come first, so the control's own aria-hidden wins, whatever letter case the page used; a style passed
+   as an extra attribute is joined to the control's own width and height. *@
 @if (Shape == QuasarSkeletonShape.Text && LineCount > 1)
 {
-    <span @attributes="AttributesWithoutStyle" class="quasar-skeleton-lines @Class" style="@JoinStyle(InlineStyle)" aria-hidden="true">
+    <span @attributes="OwnAttributes" class="quasar-skeleton-lines @Class" style="@JoinStyle(InlineStyle)" aria-hidden="true">
         @for (var line = 0; line < LineCount; line++)
         {
             <span class="quasar-skeleton is-text @(line == LineCount - 1 ? "is-last" : null)"></span>
@@ -14,7 +14,7 @@
 }
 else
 {
-    <span @attributes="AttributesWithoutStyle" class="quasar-skeleton @ShapeClass @Class" style="@JoinStyle(InlineStyle)" aria-hidden="true"></span>
+    <span @attributes="OwnAttributes" class="quasar-skeleton @ShapeClass @Class" style="@JoinStyle(InlineStyle)" aria-hidden="true"></span>
 }
 @if (!string.IsNullOrWhiteSpace(Label))
 {
@@ -48,6 +48,13 @@ else
     // the next render, so a screen reader announces it, also for a label that is set or changed after the first render.
     private string? _announced;
 
+    // The names the skeleton draws itself: a page's attribute with one of them in another letter case would be drawn beside the
+    // control's own, and the browser would apply its later value over it.
+    private static readonly string[] OwnedNames = ["class", "aria-hidden"];
+
+    private IReadOnlyDictionary<string, object>? OwnAttributes =>
+        QuasarAttributes.WithoutNames(AttributesWithoutStyle, OwnedNames);
+
     /// <inheritdoc />
     protected override void OnAfterRender(bool firstRender)
     {
@@ -80,13 +87,24 @@ else
     private string? _refusedWidth;
     private string? _refusedHeight;
 
+    private string? _inlineStyle;
+    private (string?, string?) _inlineStyleFor;
+    private bool _inlineStyleBuilt;
+
     private string? InlineStyle
     {
         get
         {
+            // Worked out again only when the width or the height changes, so a steady render runs no sanitising and builds no string.
+            var inputs = (Width, Height);
+            if (_inlineStyleBuilt && _inlineStyleFor.Equals(inputs))
+                return _inlineStyle;
+
             var width = QuasarCssLength.SanitizeOrLog(Width, Warnings, nameof(Width), ref _refusedWidth);
             var height = QuasarCssLength.SanitizeOrLog(Height, Warnings, nameof(Height), ref _refusedHeight);
-            return (width, height) switch
+            _inlineStyleFor = inputs;
+            _inlineStyleBuilt = true;
+            return _inlineStyle = (width, height) switch
             {
                 (null, null) => null,
                 (not null, null) => $"width:{width}",

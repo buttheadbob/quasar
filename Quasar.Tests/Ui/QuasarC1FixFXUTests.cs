@@ -10,7 +10,7 @@ using Xunit;
 namespace Quasar.Tests.Ui;
 
 /// <summary>
-/// Tests added by the round C1 test fixes (agent FXU): the UI test context takes the test's own services in its
+/// Tests for the UI test context: it takes the test's own services in its
 /// constructor, so a plugin test can register a fake clock or its plugin service.
 /// </summary>
 public sealed class QuasarC1FixFXUTests

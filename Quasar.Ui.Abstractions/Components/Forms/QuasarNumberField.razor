@@ -96,9 +96,22 @@
 
     // An empty callback registers no event, so a field that is not Immediate sends
     // nothing to the server while the user types.
-    private EventCallback<ChangeEventArgs> InputHandler => Immediate
-        ? EventCallback.Factory.Create<ChangeEventArgs>(this, OnInputAsync)
-        : default;
+    // The callback is made once and kept, so an Immediate field allocates none on each render.
+    private EventCallback<ChangeEventArgs> _inputHandler;
+
+    private EventCallback<ChangeEventArgs> InputHandler
+    {
+        get
+        {
+            if (!Immediate)
+                return default;
+
+            if (!_inputHandler.HasDelegate)
+                _inputHandler = EventCallback.Factory.Create<ChangeEventArgs>(this, OnInputAsync);
+
+            return _inputHandler;
+        }
+    }
 
     private string? DisplayText => _editText ?? ToText(CurrentValue);
 
@@ -440,6 +453,11 @@
         if (string.IsNullOrWhiteSpace(text))
             return false;
 
+        // .NET accepts the culture's group separator between any two digits, so "0.5" in de-DE (group '.', decimal ',') would
+        // read as 5 and "12.5" as 125. Only a grouping the culture itself writes is accepted.
+        if (!GroupingIsValid(text, Culture, NumberType == typeof(double) || NumberType == typeof(float)))
+            return false;
+
         try
         {
             object parsed;
@@ -475,4 +493,72 @@
     private bool TextConflictsWith(string text, T value) =>
         TryParseInput(text, out var parsed)
         && !EqualityComparer<T>.Default.Equals(parsed, value);
+
+    // The culture's group separator is accepted only where the culture writes one: every group after the leftmost one has the
+    // size NumberGroupSizes gives (3 in de-DE, 3 then 2 in hi-IN). A sign, the decimal part and an exponent are not groups.
+    private static bool GroupingIsValid(string text, CultureInfo culture, bool allowExponent)
+    {
+        var format = culture.NumberFormat;
+        var separator = format.NumberGroupSeparator;
+        if (string.IsNullOrEmpty(separator))
+            return true;
+
+        ReadOnlySpan<char> number = text.AsSpan().Trim();
+        if (number.Length >= 2 && number[0] == '(' && number[^1] == ')')
+            number = number[1..^1].Trim();
+
+        if (number.Length > 0 && (number[0] == '-' || number[0] == '+'))
+            number = number[1..];
+        if (number.Length > 0 && (number[^1] == '-' || number[^1] == '+'))
+            number = number[..^1];
+
+        if (allowExponent)
+        {
+            var exponent = number.IndexOfAny('e', 'E');
+            if (exponent >= 0)
+                number = number[..exponent];
+        }
+
+        var point = format.NumberDecimalSeparator;
+        if (!string.IsNullOrEmpty(point))
+        {
+            var at = number.IndexOf(point, StringComparison.Ordinal);
+            if (at >= 0)
+                number = number[..at];
+        }
+
+        ReadOnlySpan<char> group = separator;
+        if (number.IndexOf(group, StringComparison.Ordinal) < 0)
+            return true;
+
+        var sizes = format.NumberGroupSizes;
+        if (sizes.Length == 0 || sizes[0] <= 0)
+            return false;
+
+        var end = number.Length;
+        var position = 0;
+        while (true)
+        {
+            var start = number[..end].LastIndexOf(group, StringComparison.Ordinal);
+            var digits = number[(start < 0 ? 0 : start + group.Length)..end];
+            if (digits.Length == 0)
+                return false;
+
+            foreach (var digit in digits)
+            {
+                if (!char.IsAsciiDigit(digit))
+                    return false;
+            }
+
+            // The leftmost group can be shorter than the culture's size; every group after it must have exactly its size.
+            if (start < 0)
+                return true;
+
+            if (digits.Length != sizes[Math.Min(position, sizes.Length - 1)])
+                return false;
+
+            position++;
+            end = start;
+        }
+    }
 }
